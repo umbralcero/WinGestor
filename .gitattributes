@@ -1,0 +1,10 @@
+# Finales de línea normalizados en el repositorio (LF) y convertidos al sacar los archivos.
+* text=auto
+
+# Scripts de PowerShell: siempre CRLF (Windows).
+*.ps1 text eol=crlf
+
+# Binarios.
+*.ico binary
+*.png binary
+*.exe binary

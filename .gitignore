@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+*.log
+dist/
+target/
+
+# Notas locales de Claude Code (datos del equipo de cada persona)
+CLAUDE.local.md

@@ -1,0 +1,38 @@
+# Comprueba que el proyecto compila en cada cambio y en cada pull request.
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    name: ${{ matrix.programa }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # La ventana, el motor (hace el trabajo), el agente (icono junto al reloj) y el servicio de Windows.
+        programa: [Ventana, Motor, Agente, Servicio]
+    defaults:
+      run:
+        working-directory: src/WinGestor.${{ matrix.programa }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-deny
+
+      # Vulnerabilidades conocidas (RustSec), licencias y orígenes de las dependencias (deny.toml).
+      - run: cargo deny check
+
+      # Rust y las Build Tools de C++ vienen en las imágenes de GitHub. Las pruebas comprueban también que los
+      # programas hablan el mismo protocolo entre ellos.
+      - run: cargo build --locked
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings

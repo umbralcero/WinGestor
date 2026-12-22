@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI por usuario (sin administrador): WinGestor.exe en %LOCALAPPDATA%\Programs\WinGestor, acceso directo en
+  el menú Inicio y, si AGENTE=1, arranque del agente con Windows. Windows Installer gestiona la entrada en
+  «Aplicaciones instaladas», la desinstalación y las actualizaciones (MajorUpgrade).
+
+  Propiedades:
+    AGENTE=1|0           arranque del agente con Windows (se recuerda la elección anterior; por defecto 1).
+    RELANZARAGENTE=1     al terminar, arranca el agente (lo usa la autoactualización).
+    ABRIRVENTANA=1       al terminar, abre la ventana (lo usa la autoactualización desde la ventana).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="WinGestor"
+           Manufacturer="umbralcero"
+           Version="$(var.Version)"
+           UpgradeCode="6F3B2C1E-8A4D-4E7B-9C5A-2D1F0E8B7A63"
+           Scope="perUser"
+           Language="3082"
+           Codepage="1252"
+           Compressed="yes">
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Ya hay instalada una versión más nueva de WinGestor." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="app.ico" SourceFile="$(var.Icono)" />
+    <Property Id="ARPPRODUCTICON" Value="app.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/umbralcero/WinGestor" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <!-- Arranque con Windows: se recuerda lo que eligió el usuario (desde el asistente o el menú del agente). -->
+    <Property Id="AGENTE" Value="1">
+      <RegistrySearch Id="AgenteAnterior" Root="HKCU" Key="Software\WinGestor" Name="Agente" Type="raw" />
+    </Property>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="CarpetaProgramas" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="WinGestor" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <!-- En instalaciones por usuario cada componente usa una clave de HKCU como KeyPath (ICE38). -->
+    <ComponentGroup Id="Archivos" Directory="INSTALLFOLDER">
+      <Component Id="Ejecutable" Guid="2B7E0C4A-5D61-4F3A-8E92-7C1D4B6A9F05">
+        <!-- La ventana (Rust, src/WinGestor.Ventana). -->
+        <File Id="WinGestorExe" Source="$(var.PublishDir)WinGestor.exe" />
+        <!-- El agente: icono junto al reloj (Rust, src/WinGestor.Agente); cuando toca lanza el motor para comprobar. -->
+        <File Id="WinGestorAgenteExe" Source="$(var.PublishDir)WinGestor.Agente.exe" />
+        <!-- El motor: la comprobación en segundo plano (Rust, src/WinGestor.Motor) y todo lo que pide la ventana. -->
+        <File Id="WinGestorMotorExe" Source="$(var.PublishDir)WinGestor.Motor.exe" />
+        <RegistryValue Root="HKCU" Key="Software\WinGestor" Name="Instalado" Type="string" Value="[ProductVersion]" KeyPath="yes" />
+        <RemoveFolder Id="QuitarCarpeta" On="uninstall" />
+        <RemoveFolder Id="QuitarProgramas" Directory="CarpetaProgramas" On="uninstall" />
+      </Component>
+
+      <Component Id="AccesoDirecto">
+        <Shortcut Id="MenuInicio" Directory="ProgramMenuFolder" Name="WinGestor"
+                  Target="[INSTALLFOLDER]WinGestor.exe" WorkingDirectory="INSTALLFOLDER" Icon="app.ico"
+                  Description="Gestor de programas y módulos: winget, Store, pip, npm, PowerShell">
+          <!-- Identificador para las notificaciones de Windows del agente (notificacion.rs): salen como «WinGestor». -->
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="umbralcero.WinGestor" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\WinGestor" Name="AccesoDirecto" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <!-- Instalador del servicio (para todo el equipo): lo ejecuta WinGestor con un aviso de UAC si se elige. -->
+      <Component Id="InstaladorServicio" Guid="E0472653-40F0-4002-AA56-F0C440FE9A3E">
+        <File Id="ServicioMsi" Source="$(var.ServicioMsi)" Name="WinGestor.Servicio.msi" />
+        <RegistryValue Root="HKCU" Key="Software\WinGestor" Name="InstaladorServicio" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="EleccionAgente">
+        <RegistryValue Root="HKCU" Key="Software\WinGestor" Name="Agente" Type="string" Value="[AGENTE]" KeyPath="yes" />
+      </Component>
+
+      <Component Id="ArranqueAgente" Condition="AGENTE = &quot;1&quot;">
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="WinGestor"
+                       Type="string" Value="&quot;[INSTALLFOLDER]WinGestor.Agente.exe&quot;" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Principal" Title="WinGestor">
+      <ComponentGroupRef Id="Archivos" />
+    </Feature>
+
+    <!-- Tras actualizarse solo (msiexec en silencio), vuelve a arrancar lo que estaba abierto. -->
+    <CustomAction Id="RelanzarAgente" FileRef="WinGestorAgenteExe" ExeCommand="--tras-actualizar" Execute="immediate" Return="asyncNoWait" />
+    <CustomAction Id="AbrirVentana" FileRef="WinGestorExe" ExeCommand="--tras-actualizar" Execute="immediate" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="RelanzarAgente" After="InstallFinalize" Condition="RELANZARAGENTE = &quot;1&quot; AND AGENTE = &quot;1&quot; AND NOT REMOVE" />
+      <Custom Action="AbrirVentana" After="RelanzarAgente" Condition="ABRIRVENTANA = &quot;1&quot; AND NOT REMOVE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

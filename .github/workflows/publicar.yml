@@ -1,0 +1,183 @@
+# Publica una versión al crear una etiqueta vX.Y.Z (debe coincidir con el archivo VERSION):
+#   1. Compila el servicio de Windows (src/WinGestor.Servicio, en Rust) y su MSI, y lo firma con SignPath.
+#   2. Compila WinGestor (la ventana, el agente y el motor, en Rust) y su MSI (WiX 5), con el MSI del servicio
+#      dentro y su SHA-256 grabado, y lo firma con SignPath (certificado de la SignPath Foundation).
+#   3. Comprueba las firmas y crea la Release con los dos instaladores (el servicio se autoactualiza desde ella).
+#
+# Mientras SignPath no esté configurado (variable SIGNPATH_ORGANIZATION_ID vacía) la Release se publica sin firmar y
+# lo dice en sus notas. Con SignPath configurado, si algo no queda bien firmado no se publica nada.
+#
+# Configuración (Settings → Secrets and variables → Actions):
+#   Secreto   SIGNPATH_API_TOKEN            token de un usuario con permiso de envío en SignPath
+#   Variable  SIGNPATH_ORGANIZATION_ID      id de la organización en SignPath
+#   Variable  SIGNPATH_PROJECT_SLUG         p. ej. WinGestor
+#   Variable  SIGNPATH_SIGNING_POLICY_SLUG  p. ej. release-signing
+name: Publicar versión
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  actions: read      # SignPath lee los detalles del job y descarga el artefacto.
+  contents: write    # Crear la Release.
+
+jobs:
+  publicar:
+    runs-on: windows-latest   # SignPath exige runners de GitHub para proyectos de código abierto.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Solo para WiX, que genera los MSI.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Comprobar que la etiqueta coincide con la versión
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ("v$version" -ne '${{ github.ref_name }}') {
+              throw "La etiqueta ${{ github.ref_name }} no coincide con la versión de VERSION ($version)."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # 1. El servicio de Windows. Se firma primero: la aplicación lleva dentro este MSI ya
+      #    firmado y graba su SHA-256 para comprobarlo antes de lanzarlo con UAC (firmar cambia el SHA-256).
+      - name: Compilar el instalador del servicio
+        shell: pwsh
+        env:
+          # Activa la autoactualización del servicio contra las Releases de este repositorio.
+          WINGESTOR_GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          # Desde su carpeta, para que se aplique .cargo/config.toml (runtime de C dentro del .exe).
+          Push-Location src/WinGestor.Servicio
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { throw 'La compilación del servicio ha fallado.' }
+          Pop-Location
+          New-Item -ItemType Directory publish-servicio | Out-Null
+          Copy-Item src/WinGestor.Servicio/target/release/wingestor-servicio.exe publish-servicio/WinGestor.Servicio.exe
+          dotnet build installer/Servicio/WinGestor.Servicio.Installer.wixproj -c Release --nologo `
+              "-p:Version=$version" "-p:PublishDir=$PWD\publish-servicio\"
+          New-Item -ItemType Directory dist-servicio | Out-Null
+          Move-Item installer/Servicio/bin/x64/Release/WinGestor.Servicio.msi "dist-servicio/WinGestor.Servicio-$version.msi"
+
+      - name: Subir el instalador del servicio sin firmar
+        id: servicio-sin-firmar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: servicio-sin-firmar
+          path: dist-servicio/WinGestor.Servicio-${{ steps.version.outputs.version }}.msi
+          archive: false
+          if-no-files-found: error
+
+      - name: Firmar el servicio con SignPath
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.servicio-sin-firmar.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          skip-decompress: true
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+          output-artifact-directory: firmado-servicio
+
+      # 2. La aplicación, con el MSI del servicio (firmado si hay SignPath) dentro.
+      - name: Compilar el instalador
+        shell: pwsh
+        run: |
+          $servicio = Get-ChildItem firmado-servicio, dist-servicio -Filter 'WinGestor.Servicio-*.msi' -ErrorAction SilentlyContinue |
+              Select-Object -First 1
+          # El motor lleva grabada la huella del MSI del servicio y el repositorio contra el que se autoactualiza.
+          $env:WINGESTOR_SERVICIO_SHA256 = (Get-FileHash $servicio.FullName -Algorithm SHA256).Hash
+          $env:WINGESTOR_GITHUB_REPOSITORY = '${{ github.repository }}'
+          New-Item -ItemType Directory publish | Out-Null
+          foreach ($p in @(@('Ventana', 'WinGestor.exe'), @('Agente', 'WinGestor.Agente.exe'), @('Motor', 'WinGestor.Motor.exe'))) {
+              # Desde su carpeta, para que se aplique .cargo/config.toml (runtime de C dentro del .exe).
+              Push-Location "src/WinGestor.$($p[0])"
+              cargo build --release --locked
+              $codigo = $LASTEXITCODE
+              Pop-Location
+              if ($codigo -ne 0) { throw "La compilación de src/WinGestor.$($p[0]) ha fallado." }
+              Copy-Item "src/WinGestor.$($p[0])/target/release/wingestor-$($p[0].ToLower()).exe" "publish/$($p[1])"
+          }
+          dotnet build installer/WinGestor.Installer.wixproj -c Release --nologo `
+              "-p:Version=${{ steps.version.outputs.version }}" "-p:PublishDir=$PWD\publish\" "-p:ServicioMsi=$($servicio.FullName)"
+          New-Item -ItemType Directory dist | Out-Null
+          Move-Item installer/bin/Release/WinGestor.msi "dist/WinGestor-${{ steps.version.outputs.version }}.msi"
+
+      - name: Subir el instalador sin firmar
+        id: sin-firmar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: instalador-sin-firmar
+          path: dist/WinGestor-${{ steps.version.outputs.version }}.msi
+          archive: false            # El .msi tal cual (SignPath: artifact configuration con <msi-file> como raíz).
+          if-no-files-found: error
+
+      - name: Firmar con SignPath
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.sin-firmar.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600   # La política de firma puede requerir aprobación manual.
+          skip-decompress: true
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+          output-artifact-directory: firmado
+
+      - name: Comprobar la firma
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          foreach ($patron in @('firmado/WinGestor-*.msi', 'firmado-servicio/WinGestor.Servicio-*.msi')) {
+              $msi = Get-ChildItem $patron | Select-Object -First 1
+              if (-not $msi) { throw "SignPath no ha devuelto $patron firmado." }
+              $firma = Get-AuthenticodeSignature $msi.FullName
+              if ($firma.Status -ne 'Valid') { throw "Firma no válida en $($msi.Name): $($firma.Status) $($firma.StatusMessage)" }
+              Write-Host "$($msi.Name) firmado por: $($firma.SignerCertificate.Subject)"
+          }
+
+      # "gh release create" sube los instaladores antes de publicarla: sirve también con las Releases inmutables, que no
+      # admiten más archivos una vez publicadas.
+      - name: Publicar la Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRMADO: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+          VERSION_NUEVA: ${{ steps.version.outputs.version }}
+        run: |
+          $firmado = $env:FIRMADO -eq 'true'
+          $app = "$($firmado ? 'firmado' : 'dist')/WinGestor-$env:VERSION_NUEVA.msi"
+          # El MSI del servicio va también suelto: el servicio se autoactualiza desde la última Release.
+          $servicio = "$($firmado ? 'firmado-servicio' : 'dist-servicio')/WinGestor.Servicio-$env:VERSION_NUEVA.msi"
+          $politica = "https://github.com/$env:GITHUB_REPOSITORY#política-de-firma-de-código-code-signing-policy"
+          $notas = @(
+              "Descarga **``WinGestor-$env:VERSION_NUEVA.msi``** y ábrelo. Lleva dentro el servicio opcional: el otro archivo es para sus actualizaciones."
+              ''
+              if (-not $firmado) {
+                  '> [!WARNING]'
+                  '> Esta versión **no está firmada**. Al abrirla, Windows puede mostrar «Windows protegió su PC»: pulsa «Más información» y «Ejecutar de todas formas». Antes puedes comprobar que el archivo es el de esta página con `Get-FileHash`.'
+                  ''
+              }
+              '| Archivo | SHA-256 |'
+              '|---|---|'
+              foreach ($f in $app, $servicio) { "| $(Split-Path $f -Leaf) | ``$((Get-FileHash $f -Algorithm SHA256).Hash)`` |" }
+              ''
+              "[Code signing policy / Política de firma de código]($politica)"
+          )
+          $notas | Set-Content notas.md
+          gh release create $env:GITHUB_REF_NAME $app $servicio --title "WinGestor $env:VERSION_NUEVA" --notes-file notas.md --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw 'No se ha podido publicar la Release.' }

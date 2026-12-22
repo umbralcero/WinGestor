@@ -1,0 +1,22 @@
+<!--
+  Instalador MSI de WinGestor (WiX Toolset 5, licencia MS-RL: sin cuota de mantenimiento).
+  Se compila con compilar.ps1 o con el flujo de GitHub Actions:
+    dotnet build installer/WinGestor.Installer.wixproj -c Release -p:Version=1.5.0 -p:PublishDir=<carpeta con WinGestor.exe>\
+-->
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>WinGestor</OutputName>
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildThisFileDirectory)..\publish\</PublishDir>
+    <!-- MSI del servicio (installer/Servicio), que se incluye junto a WinGestor.exe. -->
+    <ServicioMsi Condition="'$(ServicioMsi)' == ''">$(PublishDir)WinGestor.Servicio.msi</ServicioMsi>
+    <DefineConstants>Version=$(Version);PublishDir=$(PublishDir);ServicioMsi=$(ServicioMsi);Icono=$(MSBuildThisFileDirectory)..\src\recursos\app.ico</DefineConstants>
+  </PropertyGroup>
+  <!-- El MSI del servicio es otro proyecto (installer/Servicio): solo se compila Package.wxs de esta carpeta. -->
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Package.wxs" />
+  </ItemGroup>
+</Project>

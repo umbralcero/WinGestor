@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI del servicio de WinGestor, para todo el equipo (un aviso de UAC al instalarlo):
+  WinGestor.Servicio.exe en Program Files\WinGestor Servicio, registrado como servicio "WinGestor" con la
+  cuenta SYSTEM y arranque automático. La aplicación (MSI por usuario) le pide por una tubería con nombre
+  que actualice los programas de winget instalados para todo el equipo, sin avisos de UAC.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="WinGestor (servicio de actualizaciones)"
+           Manufacturer="umbralcero"
+           Version="$(var.Version)"
+           UpgradeCode="0F047F34-EA3C-4323-B4E7-01A6D36520B8"
+           Scope="perMachine"
+           Language="3082"
+           Codepage="1252"
+           Compressed="yes">
+
+    <!-- Asunto del MSI: el nombre del proyecto, como en la aplicación (lo comprueba SignPath al firmar). -->
+    <SummaryInformation Description="WinGestor" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Ya hay instalada una versión más nueva del servicio de WinGestor." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="app.ico" SourceFile="$(var.Icono)" />
+    <Property Id="ARPPRODUCTICON" Value="app.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/umbralcero/WinGestor" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="WinGestor Servicio">
+        <Directory Id="REGISTROFOLDER" Name="registro" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="Archivos" Directory="INSTALLFOLDER">
+      <Component Id="Servicio" Guid="DD8FA8F3-9AE8-4857-ADB8-F7B489030AFB">
+        <File Id="ServicioExe" Source="$(var.PublishDir)WinGestor.Servicio.exe" KeyPath="yes" />
+        <ServiceInstall Id="InstalarServicio"
+                        Name="WinGestor"
+                        DisplayName="WinGestor (actualizaciones de todo el equipo)"
+                        Description="Actualiza con winget los programas instalados para todo el equipo cuando se lo pide WinGestor, sin avisos de permisos. Solo actualiza programas que ya están instalados."
+                        Type="ownProcess"
+                        Start="auto"
+                        Account="LocalSystem"
+                        ErrorControl="normal"
+                        Vital="yes" />
+        <ServiceControl Id="ControlarServicio" Name="WinGestor" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+      <!-- El registro (lo crea el servicio): se borra al desinstalar. -->
+      <Component Id="Registro" Directory="REGISTROFOLDER" Guid="5B0C6E1D-3F4A-4E8B-9C2D-7A1E6F3B8D40">
+        <RemoveFile Id="BorrarRegistro" Name="*" On="uninstall" />
+        <RemoveFolder Id="BorrarCarpetaRegistro" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\WinGestor\Servicio" Name="Registro" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Principal" Title="Servicio de WinGestor">
+      <ComponentGroupRef Id="Archivos" />
+    </Feature>
+  </Package>
+</Wix>

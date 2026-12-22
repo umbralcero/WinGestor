@@ -1,0 +1,3 @@
+# El servicio no depende de vcruntime140.dll (puede no estar en el equipo): el runtime de C va dentro del .exe.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

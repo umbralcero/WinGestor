@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configuración del artefacto para SignPath (se copia en el proyecto de SignPath, sección
+  "Artifact configurations"). El flujo publicar.yml sube cada instalador sin comprimir (archive: false),
+  así que la raíz es directamente el .msi. Sirve para los dos: WinGestor-x.y.z.msi (la aplicación) y
+  WinGestor.Servicio-x.y.z.msi (el servicio de Windows).
+
+  Firma los .exe de dentro y después el .msi. Solo si todos llevan el nombre del proyecto y la versión que se publica
+  (la pasa publicar.yml en "version"). El MSI del servicio que va dentro del de la aplicación llega ya firmado.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <msi-file path="WinGestor*-${version}.msi" subject="WinGestor" author="umbralcero">
+    <pe-file-set product-name="WinGestor" product-version="${version}" company-name="umbralcero">
+      <include path="**/WinGestor*.exe" max-matches="unbounded" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+    <authenticode-sign />
+  </msi-file>
+</artifact-configuration>

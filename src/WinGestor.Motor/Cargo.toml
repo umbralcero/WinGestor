@@ -1,0 +1,39 @@
+# Motor de WinGestor: busca y aplica las actualizaciones de todas las fuentes (winget, registro, Microsoft Store,
+# pip y sus venvs, npm, PowerShell Gallery). Lo usan el icono junto al reloj (comprobación en segundo plano) y la
+# ventana: una sola copia de cada protección.
+#
+# Compilar (desde esta carpeta, para que se aplique .cargo/config.toml):
+#   cargo build --release --locked        → target\release\wingestor-motor.exe
+# compilar.ps1 y publicar.yml lo copian como WinGestor.Motor.exe junto a WinGestor.exe. Su versión es la de
+# WinGestor (VERSION, en la raíz), que build.rs graba en el .exe: la de aquí no se usa.
+[package]
+name = "wingestor-motor"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "WinGestor: motor de actualizaciones"
+license = "MIT"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[dependencies]
+anthropic = { version = "0.3", default-features = false, features = ["native-tls"] }
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+tokio = { version = "1.55.0", default-features = false, features = ["rt"] }
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls", "json", "gzip"] }
+windows = { version = "0.101.0", features = ["Management_Deployment", "ApplicationModel", "Foundation_Collections", "Win32_System_WinRT"] }
+windows-sys = { version = "0.101.0", features = ["Wdk_System_SystemServices", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Pipes", "Win32_System_IO", "Win32_System_Time", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_SystemInformation", "Win32_System_Environment", "Win32_System_Diagnostics_ToolHelp", "Win32_System_RestartManager", "Win32_Storage_Packaging_Appx", "Win32_Graphics_Gdi", "Win32_UI_Controls", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_RemoteDesktop", "Win32_Security_Cryptography", "Win32_Security_Authorization"] }
+
+[dev-dependencies]
+anthropic = { version = "0.3", default-features = false, features = ["native-tls", "test-util"] }
+
+[build-dependencies]
+winresource = "0.1.34"

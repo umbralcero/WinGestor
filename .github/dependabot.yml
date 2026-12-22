@@ -1,0 +1,29 @@
+# Avisa (con pull requests) de versiones nuevas de las dependencias:
+#   - crates de Rust de la ventana, el motor, el agente y el servicio (src/WinGestor.*),
+#   - acciones de GitHub de los flujos de trabajo (fijadas por hash: Dependabot actualiza hash y comentario).
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /src/WinGestor.Ventana
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: cargo
+    directory: /src/WinGestor.Servicio
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: cargo
+    directory: /src/WinGestor.Agente
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: cargo
+    directory: /src/WinGestor.Motor
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

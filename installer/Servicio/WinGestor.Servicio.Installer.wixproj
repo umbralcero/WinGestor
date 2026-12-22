@@ -1,0 +1,16 @@
+<!--
+  Instalador MSI del servicio de WinGestor (para todo el equipo: pide permiso de administrador una vez).
+  Se compila con compilar.ps1 o con el flujo de GitHub Actions, después de compilar el servicio en Rust
+  (src/WinGestor.Servicio: cargo build en modo release) y copiar target\release\wingestor-servicio.exe como
+  WinGestor.Servicio.exe en una carpeta:
+    dotnet build installer/Servicio/WinGestor.Servicio.Installer.wixproj -c Release -p:Version=1.0.0 -p:PublishDir=<carpeta con WinGestor.Servicio.exe>\
+-->
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>WinGestor.Servicio</OutputName>
+    <Platform>x64</Platform>
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildThisFileDirectory)..\..\publish-servicio\</PublishDir>
+    <DefineConstants>Version=$(Version);PublishDir=$(PublishDir);Icono=$(MSBuildThisFileDirectory)..\..\src\recursos\app.ico</DefineConstants>
+  </PropertyGroup>
+</Project>

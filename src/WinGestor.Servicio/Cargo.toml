@@ -1,0 +1,36 @@
+# Servicio de Windows de WinGestor (cuenta SYSTEM): actualiza los programas de winget instalados para todo el
+# equipo cuando se lo piden la ventana o el agente, sin avisos de UAC. Programa aparte y pequeño (sin interfaz):
+# se instala una vez, con su propio MSI para todo el equipo, en Program Files.
+#
+# Compilar (desde esta carpeta, para que se aplique .cargo/config.toml):
+#   cargo build --release --locked        → target\release\wingestor-servicio.exe
+# compilar.ps1 y publicar.yml lo copian como WinGestor.Servicio.exe. La variable de entorno
+# WINGESTOR_GITHUB_REPOSITORY ("usuario/repositorio") activa la autoactualización (vacía = desactivada). Su versión es
+# la de WinGestor (VERSION, en la raíz), que build.rs graba en el .exe: la de aquí no se usa.
+[package]
+name = "wingestor-servicio"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "WinGestor: servicio de actualizaciones de todo el equipo"
+license = "MIT"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "time", "sync", "fs", "signal"] }
+tokio-util = "0.7.20"
+windows-service = "0.8.1"
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Pipes", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_WindowsProgramming", "Win32_Security_Cryptography"] }
+
+[build-dependencies]
+winresource = "0.1.34"

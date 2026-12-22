@@ -1,0 +1,29 @@
+# Agente de WinGestor: el icono junto al reloj (siempre en marcha, unos pocos MB). Cada hora lanza
+# "WinGestor.Motor.exe --comprobar" (el trabajo de verdad), que se cierra al terminar.
+#
+# Compilar (desde esta carpeta, para que se aplique .cargo/config.toml):
+#   cargo build --release --locked        → target\release\wingestor-agente.exe
+# compilar.ps1 y publicar.yml lo copian como WinGestor.Agente.exe junto a WinGestor.exe. Su versión es la de
+# WinGestor (VERSION, en la raíz), que build.rs graba en el .exe: la de aquí no se usa.
+[package]
+name = "wingestor-agente"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "WinGestor: icono junto al reloj"
+license = "MIT"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[dependencies]
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+windows = { version = "0.101.0", features = ["UI_Notifications", "Data_Xml_Dom", "Foundation", "Win32_System_WinRT"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_Registry", "Win32_System_Time", "Win32_Security", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security_Authorization", "Win32_System_RemoteDesktop"] }
+
+[build-dependencies]
+winresource = "0.1.34"
