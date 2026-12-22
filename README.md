@@ -1,16 +1,28 @@
 # WinGestor
 
-Gestor gráfico para Windows que reúne en una sola lista los programas y módulos instalados desde varias
-fuentes y los mantiene actualizados **sin molestar**: aplica solo lo que es seguro y te propone el resto.
+**Español** · [English](README.en.md)
 
-*A Windows GUI that lists and safely updates software from winget, the Microsoft Store, pip, npm and the
-PowerShell Gallery, with an optional background agent and optional AI review of each update. The interface
-is in Spanish.*
+**Mantiene Windows al día sin romper nada ni molestarte.** Reúne en una sola lista los programas y módulos de
+winget, Microsoft Store, pip, npm y PowerShell Gallery, aplica solo lo que es seguro y te propone el resto.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ventana-oscuro.png">
+  <img src="docs/ventana-claro.png" alt="Ventana de WinGestor: lista de programas y módulos con su versión, la disponible y si es seguro actualizar">
+</picture>
+
+*Captura con datos de ejemplo.*
+
+- 🐍 **Python sin romper entornos**: actualiza cada entorno en conjunto y vuelve atrás si algo falla.
+- 🛡️ **Seguridad a la vista**: señala las actualizaciones de pip y npm que corrigen vulnerabilidades conocidas.
+- 🎮 **No molesta**: espera mientras juegas, presentas o tienes algo a pantalla completa.
+- 🤖 **Revisión con IA, si la quieres**: una segunda opinión sobre cada actualización, también con Ollama en tu equipo.
+- 🪶 **Ligero**: nativo, en Rust; el icono junto al reloj ocupa unos 2 MB de memoria.
+- 🔓 **Gratis y de código abierto**, sin servidores propios ni datos de uso.
 
 ## Descargar
 
 **[⬇️ Descargar WinGestor para Windows](../../releases/latest)**: en «Assets», elige `WinGestor-x.y.z.msi` y ábrelo.
-No necesitas nada más de esta página ni permisos de administrador. Los detalles están en
+Funciona en Windows 10 (2004 o posterior) y Windows 11, sin permisos de administrador. Los detalles están en
 [Instalación](#instalación).
 
 > [!IMPORTANT]
