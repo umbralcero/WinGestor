@@ -175,9 +175,9 @@ impl Paquete {
 pub mod version {
     use std::cmp::Ordering;
 
-    /// Primer número de la versión ("v3.2" → 3).
+    /// Primer número de la versión ("v3.2" → 3; "> 3.2", como da winget las aproximadas → 3).
     fn primero(version: Option<&str>) -> Option<u64> {
-        let v = version?.trim_start_matches(['v', 'V']);
+        let v = version?.trim_start_matches(['<', '>', ' ', 'v', 'V']);
         let digitos: String = v.chars().take_while(char::is_ascii_digit).collect();
         digitos.parse().ok()
     }
@@ -231,6 +231,10 @@ mod pruebas {
         assert!(es_mayor_programa(Some("24.1"), Some("25.0")));
         assert!(!es_mayor_programa(Some("140.0"), Some("141.0")));
         assert!(!es_mayor_programa(Some("2026.11"), Some("2027.01")));
+        // winget antepone «<» o «>» cuando solo conoce la versión aproximada.
+        assert!(es_mayor_programa(Some("> 30.1"), Some("31.0")));
+        assert!(es_mayor_programa(Some("< 24.9"), Some("26.1")));
+        assert!(!es_mayor_programa(Some("> 30.1"), Some("30.2")));
     }
 
     #[test]
