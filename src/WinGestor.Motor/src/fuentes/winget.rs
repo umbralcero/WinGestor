@@ -12,6 +12,10 @@ use crate::{servicio, versiones};
 const SIN_MODULO: &str = "Falta el módulo de PowerShell Microsoft.WinGet.Client. \
      Instálalo con: Install-PSResource Microsoft.WinGet.Client -Scope CurrentUser";
 
+/// WinGestor en el catálogo de winget. No se gestiona a sí mismo desde la lista: se actualiza con `app.rs`, que
+/// vuelve a abrir lo que estaba abierto.
+const PROPIO: &str = "umbralcero.WinGestor";
+
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Elemento {
@@ -55,6 +59,7 @@ fn leer(json: &str) -> Result<Vec<Paquete>, String> {
         .map_err(|e| format!("respuesta inesperada de winget: {e}"))?;
     Ok(elementos
         .into_iter()
+        .filter(|e| !e.id.eq_ignore_ascii_case(PROPIO))
         .map(|e| {
             let version = e.version.filter(|v| !v.is_empty());
             let mayor = version::es_mayor_programa(version.as_deref(), e.update.as_deref());
@@ -356,5 +361,14 @@ mod pruebas {
         assert_eq!(p[1].seguridad, Seguridad::Mayor);
         assert!(!p[2].tiene_actualizacion());
         assert_eq!(p[2].dato.as_deref(), Some("msstore"));
+    }
+
+    #[test]
+    fn no_se_gestiona_a_si_mismo() {
+        let p = leer(r#"[{"Name":"WinGestor","Id":"umbralcero.WinGestor","Version":"1.0.0","Source":"winget","Update":"9.0.0"},
+                         {"Name":"Git","Id":"Git.Git","Version":"2.40","Source":"winget","Update":"2.41"}]"#)
+            .unwrap();
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].nombre, "Git");
     }
 }

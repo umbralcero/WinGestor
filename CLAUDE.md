@@ -171,6 +171,7 @@ entrada estándar **desde un archivo temporal** (`procesos::ejecutar_con_entrada
 - Seguridad (🛡️): `osv.rs` consulta OSV.dev (pip y npm; solo nombres y versiones; se desactiva con
   `CheckVulnerabilities`, que se elige en el primer inicio, el menú del icono o ⚙) y marca lo
   que corrige vulnerabilidades: se revisa antes y la IA lo sabe.
+- WinGestor no se gestiona a sí mismo desde la lista (`PROPIO` en `fuentes/winget.rs`): se actualiza con `app.rs`.
 - Programas de winget: `versiones.rs` guarda la versión anterior 30 días y la ventana ofrece «Versión anterior»
   (`Install-WinGetPackage -Version -Force`, solo si ya está instalado; los de todo el equipo, con el ayudante).
   La versión de la que se vuelve atrás no se aplica sola.

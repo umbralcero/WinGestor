@@ -6,6 +6,8 @@
 <Project Sdk="WixToolset.Sdk/5.0.2">
   <PropertyGroup>
     <OutputName>WinGestor</OutputName>
+    <!-- Los programas son de 64 bits (sin cambiar la carpeta de salida, que depende de Platform). -->
+    <InstallerPlatform>x64</InstallerPlatform>
     <Version Condition="'$(Version)' == ''">0.0.0</Version>
     <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildThisFileDirectory)..\publish\</PublishDir>
     <!-- MSI del servicio (installer/Servicio), que se incluye junto a WinGestor.exe. -->
