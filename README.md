@@ -166,6 +166,11 @@ indica la huella SHA-256 de sus archivos.
 
 Solo se publican versiones compiladas desde este repositorio, nunca binarios de terceros.
 
+## Ayuda y opiniones
+
+Para dudas, ideas u opiniones, escribe en [Discussions](../../discussions). Si algo falla,
+[abre un issue](../../issues/new/choose).
+
 ## Seguridad
 
 Para informar de una vulnerabilidad, mira [SECURITY.md](SECURITY.md). No abras un issue público.

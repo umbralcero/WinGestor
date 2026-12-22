@@ -1,0 +1,63 @@
+name: Informar de un fallo
+description: Algo no funciona como debería. / Report a bug (English is fine).
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por avisar. **Todo lo que escribas aquí es público**: quita antes nombres, rutas o datos personales.
+        Si es un problema de seguridad, no lo cuentes aquí: usa **Security → Report a vulnerability**.
+  - type: textarea
+    id: que
+    attributes:
+      label: ¿Qué ha pasado?
+      description: Qué hiciste, qué esperabas y qué ocurrió. Una captura ayuda mucho.
+    validations:
+      required: true
+  - type: input
+    id: programa
+    attributes:
+      label: Programa o módulo afectado
+      description: Si pasa con uno en concreto, su nombre y las versiones (la instalada y la nueva).
+      placeholder: OBS Studio 33.0.0 → 33.0.3
+  - type: dropdown
+    id: origen
+    attributes:
+      label: Origen
+      multiple: true
+      options:
+        - winget
+        - Microsoft Store
+        - Registro de Windows
+        - pip
+        - npm
+        - PowerShell Gallery
+        - Ninguno en concreto
+  - type: input
+    id: version
+    attributes:
+      label: Versión de WinGestor
+      description: Sale en el título de la ventana.
+      placeholder: 1.20.3
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Versión de Windows
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: input
+    id: antivirus
+    attributes:
+      label: Antivirus
+      description: Si WinGestor se ha bloqueado o ha desaparecido, pon también el nombre de la detección.
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro
+      description: |
+        Las líneas del momento del fallo, de `%LOCALAPPDATA%\WinGestor\agente.log`. Pueden incluir nombres de tus
+        programas y proyectos: revísalas antes de pegarlas.
+      render: text

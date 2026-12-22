@@ -127,6 +127,11 @@ The installers in [Releases](../../releases) are built with GitHub Actions from 
 - Approvers: [umbralcero](https://github.com/umbralcero)
 - Privacy policy: [Data and privacy](#data-and-privacy-privacy-policy)
 
+## Help and feedback
+
+For questions, ideas and feedback, use [Discussions](../../discussions). If something does not work,
+[open an issue](../../issues/new/choose). English is fine.
+
 ## Security
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md). Please do not open a public issue.
