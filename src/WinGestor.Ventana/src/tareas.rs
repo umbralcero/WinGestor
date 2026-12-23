@@ -117,7 +117,7 @@ impl Tareas<'_> {
             texto,
             principal: Some(accion.into()),
             secundaria: None,
-            cerrar: "Cancelar".into(),
+            cerrar: t!("Cancelar", "Cancel").into(),
         }) == Respuesta::Principal
     }
 
@@ -128,7 +128,10 @@ impl Tareas<'_> {
     // ───────────────────────────── La lista ─────────────────────────────
 
     pub fn cargar(&mut self) {
-        self.estado("Buscando programas y módulos instalados y comprobando actualizaciones…");
+        self.estado(t!(
+            "Buscando programas y módulos instalados y comprobando actualizaciones…",
+            "Looking for installed programs and modules and checking for updates…"
+        ));
         let puente = self.puente;
         let mut paquetes: Vec<Paquete> = Vec::new();
         // El motor manda la lista cada vez que termina una fuente, sin esperar a la más lenta (pip).
@@ -144,11 +147,11 @@ impl Tareas<'_> {
             let faltan = textos(&e["Faltan"]);
             if !faltan.is_empty() {
                 let hasta = if paquetes.is_empty() {
-                    "Cargando…".to_owned()
+                    t!("Cargando…", "Loading…").to_owned()
                 } else {
-                    format!("Cargando… {} elementos hasta ahora", paquetes.len())
+                    tf!("Cargando… {} elementos hasta ahora", "Loading… {} items so far", paquetes.len())
                 };
-                let texto = format!("{hasta} · falta: {}", faltan.join(", "));
+                let texto = tf!("{hasta} · falta: {}", "{hasta} · remaining: {}", faltan.join(", "));
                 puente.recado(Recado::Estado(INSTALADOS, texto));
             }
         });
@@ -163,7 +166,7 @@ impl Tareas<'_> {
         puente.recado(Recado::Contar(if errores.is_empty() {
             String::new()
         } else {
-            format!("  ·  Errores: {}", errores.join("; "))
+            tf!("  ·  Errores: {}", "  ·  Errors: {}", errores.join("; "))
         }));
     }
 
@@ -219,16 +222,16 @@ impl Tareas<'_> {
                 .collect()
         };
         let seguras = con("Segura");
-        self.puente.recado(Recado::Contar(format!(
-            "  ·  IA: {} de {} actualizaciones parecen seguras",
+        self.puente.recado(Recado::Contar(tf!(
+            "  ·  IA: {} de {} actualizaciones parecen seguras", "  ·  AI: {} of {} updates look safe",
             seguras.len(),
             mirados.len()
         )));
 
         let mut partes: Vec<String> = [
-            ("Segura", "✅ Seguras"),
-            ("Revisar", "🔍 Para revisar (no se aplican solas)"),
-            ("No", "⛔ No actualizar"),
+            ("Segura", t!("✅ Seguras", "✅ Safe")),
+            ("Revisar", t!("🔍 Para revisar (no se aplican solas)", "🔍 To review (not applied automatically)")),
+            ("No", t!("⛔ No actualizar", "⛔ Do not update")),
         ]
         .into_iter()
         .map(|(v, titulo)| (titulo, con(v)))
@@ -248,21 +251,28 @@ impl Tareas<'_> {
         })
         .collect();
         if !errores.is_empty() {
-            partes.push(format!(
-                "No se han podido revisar:\n{}",
+            partes.push(tf!(
+                "No se han podido revisar:\n{}", "Could not be reviewed:\n{}",
                 vinetas(&errores, String::clone)
             ));
         }
         if partes.is_empty() {
-            partes.push("No hay actualizaciones pendientes de revisar.".into());
+            partes.push(t!(
+                "No hay actualizaciones pendientes de revisar.",
+                "There are no updates waiting for review."
+            ).into());
         }
 
         let respuesta = self.puente.preguntar(Pregunta {
-            titulo: "Revisión con IA".into(),
+            titulo: t!("Revisión con IA", "AI review").into(),
             texto: partes.join("\n\n"),
-            principal: (!seguras.is_empty()).then(|| format!("Actualizar las {} seguras", seguras.len())),
+            principal: (!seguras.is_empty()).then(|| tf!(
+                "Actualizar las {} seguras",
+                "Update the safe ones ({})",
+                seguras.len()
+            )),
             secundaria: None,
-            cerrar: "Cerrar".into(),
+            cerrar: t!("Cerrar", "Close").into(),
         });
         if respuesta == Respuesta::Principal {
             self.preparar(seguras);
@@ -274,14 +284,14 @@ impl Tareas<'_> {
     /// Las elegidas o, con `None`, todo lo que se puede aplicar (las bloqueadas se explican).
     pub fn actualizar(&mut self, elegidas: Option<&[usize]>) {
         let (titulo, lista) = match elegidas {
-            Some(i) => ("Actualizar selección", self.estos(i)),
-            None => ("Actualizar todo", self.paquetes.clone()),
+            Some(i) => (t!("Actualizar selección", "Update selected"), self.estos(i)),
+            None => (t!("Actualizar todo", "Update all"), self.paquetes.clone()),
         };
         let (aplicables, bloqueadas): (Vec<_>, Vec<_>) = lista
             .into_iter()
             .filter(Paquete::hay_actualizacion)
             .partition(Paquete::aplicable);
-        if self.confirmar(titulo, resumen(&aplicables, &bloqueadas), "Actualizar") {
+        if self.confirmar(titulo, resumen(&aplicables, &bloqueadas), t!("Actualizar", "Update")) {
             self.preparar(aplicables);
         }
     }
@@ -306,7 +316,7 @@ impl Tareas<'_> {
 
     /// Los cierra como con la X (15 s, más el tiempo de contestar si preguntan). Devuelve los que siguen abiertos.
     fn cerrar(&self, abiertos: &[Abierto]) -> Result<Vec<Abierto>, String> {
-        self.estado(format!("Cerrando {}…", descripciones(abiertos)));
+        self.estado(tf!("Cerrando {}…", "Closing {}…", descripciones(abiertos)));
         let ids: Vec<u64> = abiertos.iter().map(|a| a.id).collect();
         let fin = self.pedir("cerrar", json!({"Abiertas": ids, "Segundos": 15}))?;
         let siguen = numeros(&fin["Siguen"]);
@@ -316,29 +326,35 @@ impl Tareas<'_> {
     /// Los instaladores fallan si el programa está abierto: antes de actualizar se ofrece cerrar los que lo estén (y
     /// volver a abrirlos al terminar), omitirlos o cancelar.
     fn preparar(&mut self, mut paquetes: Vec<Paquete>) {
-        self.estado("Comprobando si hay programas abiertos…");
+        self.estado(t!("Comprobando si hay programas abiertos…", "Checking for open programs…"));
         let programas: Vec<Paquete> = paquetes.iter().filter(|p| p.es_programa()).cloned().collect();
         // Los que solo usan archivos de otro (vinculados) se miran después, si su actualización falla.
         let abiertos = match self.abiertos(&programas, false) {
             Ok(a) => a,
             Err(e) => {
-                self.estado(format!("No se pudo comprobar qué programas están abiertos: {e}"));
+                self.estado(tf!(
+                    "No se pudo comprobar qué programas están abiertos: {e}",
+                    "Could not check which programs are open: {e}"
+                ));
                 return;
             }
         };
         let mut reabrir = Vec::new();
         if !abiertos.is_empty() {
             let respuesta = self.puente.preguntar(Pregunta {
-                titulo: "Programas abiertos".into(),
-                texto: format!(
+                titulo: t!("Programas abiertos", "Open programs").into(),
+                texto: tf!(
                     "Estos programas están abiertos (o hay otros usando sus archivos) y no se pueden actualizar \
                      así:\n{}\n\n«Cerrar y actualizar» los cierra como si pulsaras la X (te avisarán si hay algo sin \
                      guardar) y los vuelve a abrir al terminar.",
+                    "These programs are open (or others are using their files) and cannot be updated like \
+                     this:\n{}\n\n“Close and update” closes them as if you clicked the X (they will warn you about \
+                     anything unsaved) and opens them again when it finishes.",
                     vinetas(&abiertos, |a| a.descripcion.clone())
                 ),
-                principal: Some("Cerrar y actualizar".into()),
-                secundaria: Some("Omitirlos".into()),
-                cerrar: "Cancelar".into(),
+                principal: Some(t!("Cerrar y actualizar", "Close and update").into()),
+                secundaria: Some(t!("Omitirlos", "Skip them").into()),
+                cerrar: t!("Cancelar", "Cancel").into(),
             });
             match respuesta {
                 Respuesta::Cerrar => {
@@ -350,7 +366,10 @@ impl Tareas<'_> {
                     let siguen = match self.cerrar(&abiertos) {
                         Ok(s) => s,
                         Err(e) => {
-                            self.estado(format!("No se pudieron cerrar los programas: {e}"));
+                            self.estado(tf!(
+                                "No se pudieron cerrar los programas: {e}",
+                                "Could not close the programs: {e}"
+                            ));
                             return;
                         }
                     };
@@ -366,7 +385,7 @@ impl Tareas<'_> {
             }
         }
         if paquetes.is_empty() {
-            self.estado("No se ha actualizado nada.");
+            self.estado(t!("No se ha actualizado nada.", "Nothing was updated."));
             return;
         }
         self.aplicar(paquetes, reabrir, true);
@@ -374,15 +393,17 @@ impl Tareas<'_> {
 
     fn forzar(&self, siguen: &[Abierto]) -> bool {
         let respuesta = self.puente.preguntar(Pregunta {
-            titulo: "No se han cerrado".into(),
-            texto: format!(
+            titulo: t!("No se han cerrado", "They did not close").into(),
+            texto: tf!(
                 "Estos programas siguen abiertos con una ventana (quizá esperan una respuesta):\n{}\n\n¿Forzar el \
                  cierre? Se perdería lo que no esté guardado en ellos.",
+                "These programs still have a window open (they may be waiting for an answer):\n{}\n\nForce them to \
+                 close? Anything unsaved in them would be lost.",
                 vinetas(siguen, |a| a.descripcion.clone())
             ),
-            principal: Some("Forzar cierre".into()),
+            principal: Some(t!("Forzar cierre", "Force close").into()),
             secundaria: None,
-            cerrar: "Omitirlos".into(),
+            cerrar: t!("Omitirlos", "Skip them").into(),
         });
         let ids: Vec<u64> = siguen.iter().map(|a| a.id).collect();
         respuesta == Respuesta::Principal && self.pedir("forzar", json!({ "Abiertas": ids })).is_ok()
@@ -395,15 +416,15 @@ impl Tareas<'_> {
         // Si el agente está actualizando, el motor espera a que termine (y lo dice).
         let fallos = match self.pedir("actualizar", json!({"Indices": indices, "Reabrir": reabrir})) {
             Ok(fin) => textos(&fin["Fallos"]),
-            Err(e) => vec![format!("No se pudo actualizar: {e}")],
+            Err(e) => vec![tf!("No se pudo actualizar: {e}", "Could not update: {e}")],
         };
         if reintentar && self.reintentar(&paquetes, &fallos) {
             return;
         }
         self.cargar();
         if !fallos.is_empty() {
-            self.puente.recado(Recado::Sumar(format!(
-                "  ·  Fallaron {} (detalles en la ventana)",
+            self.puente.recado(Recado::Sumar(tf!(
+                "  ·  Fallaron {} (detalles en la ventana)", "  ·  {} failed (details in the window)",
                 fallos.len()
             )));
             self.contar_fallos(&fallos);
@@ -413,7 +434,7 @@ impl Tareas<'_> {
     fn contar_fallos(&self, fallos: &[String]) {
         let lineas: Vec<String> = fallos.iter().map(|f| format!("• {f}")).collect();
         self.puente.preguntar(Pregunta::aviso(
-            "Algunas actualizaciones no se han podido aplicar",
+            t!("Algunas actualizaciones no se han podido aplicar", "Some updates could not be applied"),
             &lineas.join("\n\n"),
         ));
     }
@@ -435,16 +456,19 @@ impl Tareas<'_> {
             return false;
         }
         let respuesta = self.puente.preguntar(Pregunta {
-            titulo: "Otros programas usan sus archivos".into(),
-            texto: format!(
+            titulo: t!("Otros programas usan sus archivos", "Other programs are using their files").into(),
+            texto: tf!(
                 "No se ha podido actualizar porque otros programas tienen abiertos sus archivos:\n{}\n\n«Cerrar y \
-                 reintentar» los cierra como si pulsaras la X (te avisarán si hay algo sin guardar), vuelve a intentar \
-                 la actualización y los abre de nuevo al terminar.",
+                 reintentar» los cierra como si pulsaras la X (te avisarán si hay algo sin guardar), vuelve a \
+                 intentar la actualización y los abre de nuevo al terminar.",
+                "Could not update because other programs have their files open:\n{}\n\n“Close and retry” closes them \
+                 as if you clicked the X (they will warn you about anything unsaved), tries the update again and \
+                 opens them when it finishes.",
                 vinetas(&abiertos, |a| a.descripcion.clone())
             ),
-            principal: Some("Cerrar y reintentar".into()),
+            principal: Some(t!("Cerrar y reintentar", "Close and retry").into()),
             secundaria: None,
-            cerrar: "Ahora no".into(),
+            cerrar: t!("Ahora no", "Not now").into(),
         });
         if respuesta != Respuesta::Principal {
             return false;
@@ -481,29 +505,45 @@ impl Tareas<'_> {
         };
         let Some(anterior) = &p.anterior else { return };
         let de_todo_el_equipo = p.equipo != Some(false) && p.dato.as_deref() == Some("winget");
-        let texto = format!(
+        let texto = tf!(
             "¿Volver a instalar {} {}? Ahora tienes la {} (actualizada el {}).\n\nCierra el programa antes. WinGestor \
              la seguirá proponiendo como actualización, pero no la aplicará sola mientras sea esta misma versión.{}",
+            "Go back to {} {}? You now have {} (updated on {}).\n\nClose the program first. WinGestor will keep \
+             suggesting the update, but will not apply it automatically while it is this same version.{}",
             p.nombre,
             anterior.version,
             p.version.as_deref().unwrap_or_default(),
             anterior.fecha,
             if de_todo_el_equipo && !ayudante {
-                "\n\nEstá instalado para todo el equipo: Windows te pedirá permiso de administrador."
+                t!(
+                    "\n\nEstá instalado para todo el equipo: Windows te pedirá permiso de administrador.",
+                    "\n\nIt is installed for all users: Windows will ask for administrator permission."
+                )
             } else {
                 ""
             }
         );
-        if !self.confirmar("Volver a la versión anterior", texto, "Volver a la anterior") {
+        if !self.confirmar(t!(
+            "Volver a la versión anterior",
+            "Go back to the previous version"
+        ), texto, t!("Volver a la anterior", "Go back")) {
             return;
         }
-        self.estado(format!("Instalando {} {}…", p.nombre, anterior.version));
+        self.estado(tf!("Instalando {} {}…", "Installing {} {}…", p.nombre, anterior.version));
         match self.pedir("anterior", json!({ "Indice": indice })) {
             Ok(_) => {
                 self.cargar();
-                self.estado(format!("{} ha vuelto a la versión {}.", p.nombre, anterior.version));
+                self.estado(tf!(
+                    "{} ha vuelto a la versión {}.",
+                    "{} is back to version {}.",
+                    p.nombre, anterior.version
+                ));
             }
-            Err(e) => self.estado(format!("No se pudo volver a {} {}: {e}", p.nombre, anterior.version)),
+            Err(e) => self.estado(tf!(
+                "No se pudo volver a {} {}: {e}",
+                "Could not go back to {} {}: {e}",
+                p.nombre, anterior.version
+            )),
         }
     }
 
@@ -511,16 +551,20 @@ impl Tareas<'_> {
         let Some(p) = self.paquetes.get(indice).cloned() else {
             return;
         };
-        let texto = format!("¿Desinstalar «{}»?\n\nOrigen: {}", p.nombre, p.nombre_fuente());
-        if !self.confirmar("Desinstalar", texto, "Desinstalar") {
+        let texto = tf!(
+            "¿Desinstalar «{}»?\n\nOrigen: {}",
+            "Uninstall “{}”?\n\nSource: {}",
+            p.nombre, p.nombre_fuente()
+        );
+        if !self.confirmar(t!("Desinstalar", "Uninstall"), texto, t!("Desinstalar", "Uninstall")) {
             return;
         }
-        self.estado(format!("Desinstalando {}…", p.nombre));
+        self.estado(tf!("Desinstalando {}…", "Uninstalling {}…", p.nombre));
         match self.pedir("desinstalar", json!({ "Indice": indice })) {
             // Se ha rechazado el aviso de permisos del desinstalador.
-            Ok(fin) if fin["Cancelada"] == true => self.estado("Desinstalación cancelada."),
+            Ok(fin) if fin["Cancelada"] == true => self.estado(t!("Desinstalación cancelada.", "Uninstall canceled.")),
             Ok(_) => self.cargar(),
-            Err(e) => self.estado(format!("Error al desinstalar {}: {e}", p.nombre)),
+            Err(e) => self.estado(tf!("Error al desinstalar {}: {e}", "Error uninstalling {}: {e}", p.nombre)),
         }
     }
 
@@ -531,46 +575,53 @@ impl Tareas<'_> {
     }
 
     pub fn buscar(&self, texto: &str) {
-        self.estado_buscar(format!("Buscando «{texto}»…"));
+        self.estado_buscar(tf!("Buscando «{texto}»…", "Searching for “{texto}”…"));
         match self.puente.pedir("buscar", json!({ "Texto": texto }), &mut |_| {}) {
             Ok(fin) => {
                 let r: Vec<Encontrado> = serde_json::from_value(fin["Resultados"].clone()).unwrap_or_default();
                 self.estado_buscar(match r.len() {
-                    0 => "No se ha encontrado nada.".into(),
+                    0 => t!("No se ha encontrado nada.", "Nothing found.").into(),
                     100 => {
-                        "Se muestran los 100 primeros resultados: afina la búsqueda si no ves lo que buscas.".to_owned()
+                        t!(
+                            "Se muestran los 100 primeros resultados: afina la búsqueda si no ves lo que buscas.",
+                            "Showing the first 100 results: refine your search if you do not see what you are looking \
+                             for."
+                        ).to_owned()
                     }
-                    n => format!("{n} resultados."),
+                    n => tf!("{n} resultados.", "{n} results."),
                 });
                 self.puente.recado(Recado::Resultados(r));
             }
-            Err(e) => self.estado_buscar(format!("Error al buscar: {e}")),
+            Err(e) => self.estado_buscar(tf!("Error al buscar: {e}", "Search error: {e}")),
         }
     }
 
     pub fn instalar(&self, p: &Encontrado) {
         let origen = p.source.as_deref().unwrap_or_default();
-        let texto = format!(
+        let texto = tf!(
             "¿Instalar «{}» {}?\n\nId: {}\nOrigen: {origen}\n\nComprueba que el Id corresponde al fabricante que \
              esperas: en los repositorios hay paquetes con nombres parecidos.",
+            "Install “{}” {}?\n\nID: {}\nSource: {origen}\n\nCheck that the ID belongs to the publisher you expect: \
+             repositories contain packages with similar names.",
             p.name,
             p.version.as_deref().unwrap_or_default(),
             p.id
         );
-        if !self.confirmar("Instalar", texto, "Instalar") {
+        if !self.confirmar(t!("Instalar", "Install"), texto, t!("Instalar", "Install")) {
             return;
         }
-        self.estado_buscar(format!(
+        self.estado_buscar(tf!(
             "Instalando {}… (puede aparecer un aviso de Windows pidiendo permisos)",
+            "Installing {}… (Windows may ask for permission)",
             p.name
         ));
         let datos = json!({"Id": p.id, "Origen": p.source});
         match self.puente.pedir("instalar", datos, &mut |_| {}) {
             Ok(_) => {
-                self.estado_buscar(format!("{} se ha instalado correctamente.", p.name));
+                self.estado_buscar(tf!("{} se ha instalado correctamente.", "{} was installed successfully.", p.name));
                 self.puente.recado(Recado::Instalado(p.id.clone()));
             }
-            Err(e) => self.estado_buscar(format!("Error al instalar {}: {e}", p.name)),
+            Err(e) => self.estado_buscar(tf!("Error al instalar {}: {e}", "Error installing {}: {e}", p.name)),
         }
     }
 
@@ -580,7 +631,7 @@ impl Tareas<'_> {
         match self.pedir("app-instalar", json!({})) {
             // msiexec necesita que esta ventana se cierre para sustituir el .exe; el MSI la vuelve a abrir.
             Ok(_) => self.puente.recado(Recado::Cerrar),
-            Err(e) => self.estado(format!("No se pudo actualizar WinGestor: {e}")),
+            Err(e) => self.estado(tf!("No se pudo actualizar WinGestor: {e}", "Could not update WinGestor: {e}")),
         }
     }
 }
@@ -595,8 +646,9 @@ pub fn buscar_version(envio: Envio) {
                     puente.recado(Recado::VersionNueva(v.to_owned()));
                 }
             }
-            Err(e) => registro::escribir(&format!(
-                "Ventana: no se pudo buscar una versión nueva de WinGestor: {e}"
+            Err(e) => registro::escribir(&tf!(
+                "Ventana: no se pudo buscar una versión nueva de WinGestor: {e}",
+                "Window: could not check for a new version of WinGestor: {e}"
             )),
         }
     });
@@ -612,7 +664,7 @@ fn resumen(aplicables: &[Paquete], bloqueadas: &[Paquete]) -> String {
     fn lineas(lista: &[&Paquete], texto: impl Fn(&&Paquete) -> String) -> String {
         let mut t = vinetas(&lista[..lista.len().min(12)], texto);
         if lista.len() > 12 {
-            t += &format!("\n  • … y {} más", lista.len() - 12);
+            t += &tf!("\n  • … y {} más", "\n  • … and {} more", lista.len() - 12);
         }
         t
     }
@@ -626,21 +678,24 @@ fn resumen(aplicables: &[Paquete], bloqueadas: &[Paquete]) -> String {
             None => fuentes.push((nombre, 1)),
         }
     }
-    let fuentes: Vec<String> = fuentes.iter().map(|(f, n)| format!("{n} de {f}")).collect();
-    let mut t = format!(
-        "Se van a actualizar {} elementos ({}).",
+    let fuentes: Vec<String> = fuentes.iter().map(|(f, n)| tf!("{n} de {f}", "{n} from {f}")).collect();
+    let mut t = tf!(
+        "Se van a actualizar {} elementos ({}).", "{} items will be updated ({}).",
         aplicables.len(),
         fuentes.join(", ")
     );
 
     let mayores: Vec<&Paquete> = aplicables.iter().filter(|p| p.mayor()).collect();
     if !mayores.is_empty() {
-        t += "\n\nCambian de versión mayor (pueden traer cambios incompatibles con scripts propios):\n";
+        t += t!(
+            "\n\nCambian de versión mayor (pueden traer cambios incompatibles con scripts propios):\n",
+            "\n\nMajor version changes (they may break your own scripts):\n"
+        );
         t += &lineas(&mayores, |p| {
             let ia = match p.veredicto.as_deref() {
-                Some("Segura") => "  (IA: segura)",
-                Some("Revisar") => "  (IA: revisar)",
-                Some("No") => "  (IA: NO)",
+                Some("Segura") => t!("  (IA: segura)", "  (AI: safe)"),
+                Some("Revisar") => t!("  (IA: revisar)", "  (AI: review)"),
+                Some("No") => t!("  (IA: NO)", "  (AI: NO)"),
                 _ => "",
             };
             format!("{} {} → {}{ia}", p.nombre, version(p), p.destino())
@@ -648,10 +703,13 @@ fn resumen(aplicables: &[Paquete], bloqueadas: &[Paquete]) -> String {
     }
     let parciales: Vec<&Paquete> = aplicables.iter().filter(|p| p.parcial()).collect();
     if !parciales.is_empty() {
-        t += "\n\nNo pueden llegar a la última versión; subirán hasta la más nueva compatible:\n";
+        t += t!(
+            "\n\nNo pueden llegar a la última versión; subirán hasta la más nueva compatible:\n",
+            "\n\nCannot reach the latest version; they will go up to the newest compatible one:\n"
+        );
         t += &lineas(&parciales, |p| {
-            format!(
-                "{} {} → {} (última: {})",
+            tf!(
+                "{} {} → {} (última: {})", "{} {} → {} (latest: {})",
                 p.nombre,
                 version(p),
                 p.destino(),
@@ -660,7 +718,10 @@ fn resumen(aplicables: &[Paquete], bloqueadas: &[Paquete]) -> String {
         });
     }
     if !bloqueadas.is_empty() {
-        t += "\n\nSe quedan como están (ninguna versión más nueva es compatible):\n";
+        t += t!(
+            "\n\nSe quedan como están (ninguna versión más nueva es compatible):\n",
+            "\n\nStaying as they are (no newer version is compatible):\n"
+        );
         let bloqueadas: Vec<&Paquete> = bloqueadas.iter().collect();
         t += &lineas(&bloqueadas, |p| {
             format!("{}: {}", p.nombre, p.nota.as_deref().unwrap_or_default())

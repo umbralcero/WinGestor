@@ -40,7 +40,10 @@ pub fn nombre_tuberia() -> String {
 fn conectar() -> Option<Tuberia> {
     let tuberia = Tuberia::abrir(&nombre_tuberia(), 5000)?;
     if !tuberia.servidor_es("WinGestor.Agente.exe") {
-        registro::escribir("La tubería del agente no la atiende WinGestor.Agente.exe: no se usa");
+        registro::escribir(t!(
+            "La tubería del agente no la atiende WinGestor.Agente.exe: no se usa",
+            "The agent's pipe is not served by WinGestor.Agente.exe: not used"
+        ));
         return None;
     }
     // Lo primero, el saludo con la versión del protocolo: el icono cierra la conexión si no coincide.

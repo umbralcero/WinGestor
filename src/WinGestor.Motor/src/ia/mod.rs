@@ -30,6 +30,11 @@ use crate::{registro, util};
 use proveedores::Modelo;
 pub use proveedores::Uso;
 
+/// Las instrucciones para el veredicto, que pide el motivo en el idioma de la ventana.
+fn formato_del_veredicto() -> String {
+    FORMATO_DEL_VEREDICTO.replace("en español", t!("en español", "en inglés"))
+}
+
 const FORMATO_DEL_VEREDICTO: &str = r#"Decide si se puede aplicar sola sin romper nada de lo que el usuario tiene:
 - "segura": no hay cambios que afecten a cómo se usa (o los que hay no le afectan), los requisitos se
   cumplen y los paquetes que dependen de él admiten la versión nueva.
@@ -54,8 +59,9 @@ pub fn probar(ajustes: &Ia) -> Result<String, String> {
          2.0.0: solo se ha eliminado la compatibilidad con Python 2.\n(Esto es una prueba de conexión de WinGestor.)",
     )?;
     let (veredicto, motivo) = leer_respuesta(&respuesta)?;
-    Ok(format!(
+    Ok(tf!(
         "{} responde: {} — {motivo}",
+        "{} answers: {} — {motivo}",
         modelo.nombre(),
         texto(veredicto)
     ))
@@ -67,7 +73,8 @@ fn sistema() -> String {
         "Eres un revisor de actualizaciones de software para un programa que mantiene actualizado el ordenador de\n\
          una persona sin molestarla. Te paso una actualización de un paquete ya instalado, con las notas de las\n\
          versiones intermedias, los paquetes que dependen de él y, a veces, las líneas del código del usuario que\n\
-         lo usan.\n\n{FORMATO_DEL_VEREDICTO}"
+         lo usan.\n\n{}",
+        formato_del_veredicto()
     )
 }
 
@@ -98,7 +105,8 @@ fn sistema_programas() -> String {
          una persona sin molestarla. Te paso una actualización de un programa instalado, los datos que ha reunido\n\
          el programa y el informe de una investigación en internet sobre lo que cambia.\n\
          En esta sesión no tienes herramientas (ni órdenes, ni archivos, ni internet): no intentes usarlas ni\n\
-         escribas llamadas a herramientas. Decide solo con lo que te paso.\n\n{FORMATO_DEL_VEREDICTO}"
+         escribas llamadas a herramientas. Decide solo con lo que te paso.\n\n{}",
+        formato_del_veredicto()
     )
 }
 
@@ -116,7 +124,8 @@ fn sistema_codigo() -> String {
          - Comprueba los requisitos (p. ej. la versión de Python en pyvenv.cfg, \"engines\" en package.json).\n\
          - Si el paquete es global (no de un venv), los proyectos con su propio venv usan su entorno, no este:\n\
          \x20 céntrate en los scripts que usan el intérprete global.\n\
-         Lee el código; no supongas.\n\n{FORMATO_DEL_VEREDICTO}"
+         Lee el código; no supongas.\n\n{}",
+        formato_del_veredicto()
     )
 }
 
@@ -178,8 +187,9 @@ pub fn revisar_con(
         let quedan = ajustes.daily_limit as usize
             - (revisiones_desde(util::inicio_del_dia()) as usize).min(ajustes.daily_limit as usize);
         if quedan == 0 {
-            let texto = format!(
+            let texto = tf!(
                 "IA: alcanzado el límite de {} revisiones de hoy; lo que falta espera a mañana",
+                "AI: today's limit of {} reviews has been reached; the rest waits until tomorrow",
                 ajustes.daily_limit
             );
             progreso(&texto);
@@ -272,8 +282,9 @@ pub fn revisar_con(
             p.version.clone().unwrap_or_default(),
             p.destino().unwrap_or_default().to_owned(),
         );
-        progreso(&format!(
+        progreso(&tf!(
             "IA ({} {}): revisando {}/{total}: {} {version} → {destino}…",
+            "AI ({} {}): reviewing {}/{total}: {} {version} → {destino}…",
             ia.nombre(),
             ia.modelo,
             n + 1,
@@ -293,8 +304,9 @@ pub fn revisar_con(
                 p.motivo_ia = Some(motivo.clone());
                 respondidas += 1;
                 fallos_seguidos = 0;
-                progreso(&format!(
+                progreso(&tf!(
                     "IA: {}: {} · {gastado}",
+                    "AI: {}: {} · {gastado}",
                     p.nombre,
                     texto(veredicto)
                 ));
@@ -310,9 +322,14 @@ pub fn revisar_con(
                             deep: profunda,
                         },
                     );
-                    registro::escribir(&format!(
+                    registro::escribir(&tf!(
                         "IA{} {}: {} {version} → {destino}: {} · {gastado} ({motivo})",
-                        if a_fondo { " (a fondo)" } else { "" },
+                        "AI{} {}: {} {version} → {destino}: {} · {gastado} ({motivo})",
+                        if a_fondo {
+                            t!(" (a fondo)", " (in depth)")
+                        } else {
+                            ""
+                        },
                         ia.modelo,
                         p.nombre,
                         texto(veredicto)
@@ -324,7 +341,11 @@ pub fn revisar_con(
                     anotar_uso(p, None, &gastado);
                 }
                 errores.push(format!("{}: {e}", p.nombre));
-                registro::escribir(&format!("IA: no se pudo revisar {}: {e}", p.nombre));
+                registro::escribir(&tf!(
+                    "IA: no se pudo revisar {}: {e}",
+                    "AI: could not review {}: {e}",
+                    p.nombre
+                ));
                 // Dos fallos seguidos suelen ser de configuración (sin sesión, sin clave, servicio caído) y se
                 // repetirían con todos: se para aquí.
                 fallos_seguidos += 1;
@@ -505,7 +526,13 @@ fn tiene_json(texto: &str) -> bool {
 /// El veredicto de la respuesta. Algunos modelos rodean el JSON de texto o de ```json: se toma el último objeto (la
 /// conclusión).
 fn leer_respuesta(respuesta: &str) -> Result<(Veredicto, String), String> {
-    let no_valida = || format!("respuesta no válida de la IA: {}", acortar(respuesta, 200));
+    let no_valida = || {
+        tf!(
+            "respuesta no válida de la IA: {}",
+            "invalid response from the AI: {}",
+            acortar(respuesta, 200)
+        )
+    };
     let ultimo = patron_json()
         .find_iter(respuesta)
         .last()
@@ -535,8 +562,8 @@ fn acortar(texto: &str, maximo: usize) -> String {
 
 fn texto(v: Veredicto) -> &'static str {
     match v {
-        Veredicto::Segura => "segura",
-        Veredicto::Revisar => "revisar",
+        Veredicto::Segura => t!("segura", "safe"),
+        Veredicto::Revisar => t!("revisar", "review"),
         Veredicto::No => "no",
     }
 }

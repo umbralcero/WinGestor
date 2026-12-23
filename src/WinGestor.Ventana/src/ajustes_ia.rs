@@ -22,6 +22,8 @@ const MODELO_PROGRAMAS: usize = 2;
 const CLAVE: usize = 3;
 const LIMITE: usize = 4;
 
+/// Los del desplegable, como se guardan en `settings.json`.
+const IDIOMAS: [Option<&str>; 3] = [None, Some("es"), Some("en")];
 const TODAS: usize = 0;
 const A_FONDO: usize = 1;
 const APLICAR: usize = 2;
@@ -43,7 +45,7 @@ struct AjustesIa {
 /// Abre la ventana, encima de la que la pide (y bloqueándola) si la hay.
 pub fn abrir(duena: Option<&Marco>) -> Result<HWND> {
     let forma = Forma {
-        titulo: "Revisión con IA".into(),
+        titulo: t!("Revisión con IA", "AI review").into(),
         tamano: (620.0, 700.0),
         minimo: (0.0, 0.0),
         fija: true,
@@ -62,21 +64,33 @@ pub fn abrir(duena: Option<&Marco>) -> Result<HWND> {
             c
         };
         m.listas = vec![Lista {
-            nombre: "Proveedor",
+            nombre: t!("Proveedor", "Provider"),
             opciones: vec![
-                "Sin IA",
-                "Claude Code instalado en este equipo (tu suscripción)",
-                "API de Anthropic (clave propia)",
-                "Compatible con OpenAI (Ollama, LM Studio, servidor propio…)",
+                t!("Sin IA", "No AI"),
+                t!(
+                    "Claude Code instalado en este equipo (tu suscripción)",
+                    "Claude Code installed on this PC (your subscription)"
+                ),
+                t!("API de Anthropic (clave propia)", "Anthropic API (your own key)"),
+                t!(
+                    "Compatible con OpenAI (Ollama, LM Studio, servidor propio…)",
+                    "OpenAI-compatible (Ollama, LM Studio, your own server…)"
+                ),
             ],
             elegida: ia.proveedor,
         }];
+        let idioma = ajustes::idioma();
+        m.listas.push(Lista {
+            nombre: t!("Idioma", "Language"),
+            opciones: vec![t!("El de Windows", "Same as Windows"), "Español", "English"],
+            elegida: IDIOMAS.iter().position(|i| *i == idioma.as_deref()).unwrap_or(0),
+        });
         m.campos = vec![
-            cuadro("Dirección del servicio", &ia.direccion),
-            cuadro("Modelo", &ia.modelo),
-            cuadro("Modelo para programas", &ia.modelo_programas_efectivo()),
-            cuadro("Clave de API", ""),
-            cuadro("Revisiones como mucho al día", &ia.limite.to_string()),
+            cuadro(t!("Dirección del servicio", "Service address"), &ia.direccion),
+            cuadro(t!("Modelo", "Model"), &ia.modelo),
+            cuadro(t!("Modelo para programas", "Model for programs"), &ia.modelo_programas_efectivo()),
+            cuadro(t!("Clave de API", "API key"), ""),
+            cuadro(t!("Revisiones como mucho al día", "Maximum reviews per day"), &ia.limite.to_string()),
         ];
         m.campos[DIRECCION_].indicacion = DIRECCION.into();
         m.campos[CLAVE].secreto = true;
@@ -102,12 +116,12 @@ impl AjustesIa {
     fn proveedor_cambiado(&mut self, m: &mut Marco) {
         let p = m.listas[0].elegida;
         m.campos[CLAVE].indicacion = if configuracion::hay_clave(p) {
-            "•••••••• (guardada)".into()
+            t!("•••••••• (guardada)", "•••••••• (saved)").into()
         } else {
             String::new()
         };
         m.campos[MODELO].indicacion = match Ia::modelo_por_defecto(p) {
-            "" => "el que tenga configurado Claude Code".into(),
+            "" => t!("el que tenga configurado Claude Code", "whichever Claude Code is set to use").into(),
             modelo => modelo.into(),
         };
         // El modelo automático de programas de un proveedor no vale para otro.
@@ -123,16 +137,30 @@ impl AjustesIa {
         }
         self.ayuda = match p {
             CLAUDE_CODE if configuracion::hay_claude_code() => {
-                "Usa «claude -p» en modo restringido, con tu sesión (modelo: «opus», «sonnet» o vacío). Si caduca, \
-                 ejecuta «claude» en un terminal y escribe /login."
+                t!(
+                    "Usa «claude -p» en modo restringido, con tu sesión (modelo: «opus», «sonnet» o vacío). Si \
+                     caduca, ejecuta «claude» en un terminal y escribe /login.",
+                    "Uses “claude -p” in restricted mode, with your session (model: “opus”, “sonnet” or empty). If it \
+                     expires, run “claude” in a terminal and type /login."
+                )
             }
-            CLAUDE_CODE => "No se encuentra Claude Code en este equipo.",
-            ANTHROPIC => "Se cobra por uso en tu cuenta de la consola de Anthropic (console.anthropic.com).",
+            CLAUDE_CODE => t!("No se encuentra Claude Code en este equipo.", "Claude Code was not found on this PC."),
+            ANTHROPIC => t!(
+                "Se cobra por uso en tu cuenta de la consola de Anthropic (console.anthropic.com).",
+                "Billed by usage to your Anthropic Console account (console.anthropic.com)."
+            ),
             COMPATIBLE => {
-                "Gratis si el modelo es tuyo (p. ej. Ollama en este equipo o en un servidor de tu red). Menos preciso \
-                 que Claude."
+                t!(
+                    "Gratis si el modelo es tuyo (p. ej. Ollama en este equipo o en un servidor de tu red). Menos \
+                     preciso que Claude.",
+                    "Free if you run the model yourself (e.g. Ollama on this PC or on a server on your network). Less \
+                     accurate than Claude."
+                )
             }
-            _ => "Las versiones mayores solo se proponen; nunca se aplican solas.",
+            _ => t!(
+                "Las versiones mayores solo se proponen; nunca se aplican solas.",
+                "Major versions are only suggested; they are never applied automatically."
+            ),
         };
     }
 
@@ -183,7 +211,10 @@ impl AjustesIa {
             return;
         }
         self.probando = true;
-        self.poner_estado("Probando… (puede tardar unos segundos)".into());
+        self.poner_estado(t!(
+            "Probando… (puede tardar unos segundos)",
+            "Testing… (this may take a few seconds)"
+        ).into());
         let (envio, ia) = (m.envio.clone(), self.formulario(m).json());
         std::thread::spawn(move || {
             // Un motor propio: esta ventana también se abre sola, desde el menú del icono.
@@ -205,11 +236,12 @@ impl AjustesIa {
         let ia = self.formulario(m);
         ia.guardar();
         ajustes::cambiar(ajustes::VULNERABILIDADES, m.casillas[VULNERABILIDADES].into());
+        ajustes::elegir_idioma(IDIOMAS[m.listas[1].elegida]);
         if ia.proveedor != self.antes.proveedor || ia.modelo_efectivo() != self.antes.modelo_efectivo() {
             configuracion::olvidar_veredictos();
         }
-        let texto = format!(
-            "Configuración: IA {} {}",
+        let texto = tf!(
+            "Configuración: IA {} {}", "Settings: AI {} {}",
             PROVEEDORES[ia.proveedor],
             ia.modelo_efectivo()
         );
@@ -236,13 +268,18 @@ impl AjustesIa {
         y = texto(
             m,
             y,
-            "La IA revisa cada actualización en segundo plano (qué cambia, qué paquetes dependen de ella y cómo la \
-             usan tus proyectos) y da un veredicto: el agente aplica solo lo que ella da por seguro. Nunca puede \
-             ejecutar ni cambiar nada. Las bloqueadas (⛔) nunca se aplican.",
+            t!(
+                "La IA revisa cada actualización en segundo plano (qué cambia, qué paquetes dependen de ella y cómo \
+                 la usan tus proyectos) y da un veredicto: el agente aplica solo lo que ella da por seguro. Nunca \
+                 puede ejecutar ni cambiar nada. Las bloqueadas (⛔) nunca se aplican.",
+                "The AI reviews each update in the background (what changes, which packages depend on it and how your \
+                 projects use it) and gives a verdict: the agent only applies what the AI considers safe. The AI can \
+                 never run or change anything. Blocked updates (⛔) are never applied."
+            ),
             Letra::Parrafo,
             t.texto2,
         );
-        y = texto(m, y + 18.0, "Proveedor", Letra::ParrafoSemi, t.texto) + 6.0;
+        y = texto(m, y + 18.0, t!("Proveedor", "Provider"), Letra::ParrafoSemi, t.texto) + 6.0;
         m.lista(l, Caja::new(x, y, an, 36.0), 0);
         y = texto(m, y + 42.0, self.ayuda, Letra::Parrafo, t.texto2);
 
@@ -252,32 +289,40 @@ impl AjustesIa {
             y + 36.0
         };
         if p == COMPATIBLE {
-            y = campo(m, y + 14.0, "Dirección del servicio", DIRECCION_);
+            y = campo(m, y + 14.0, t!("Dirección del servicio", "Service address"), DIRECCION_);
         }
         if p != SIN_IA {
-            y = campo(m, y + 14.0, "Modelo", MODELO);
-            y = campo(m, y + 10.0, "Modelo para programas", MODELO_PROGRAMAS);
+            y = campo(m, y + 14.0, t!("Modelo", "Model"), MODELO);
+            y = campo(m, y + 10.0, t!("Modelo para programas", "Model for programs"), MODELO_PROGRAMAS);
             y = texto(
                 m,
                 y + 6.0,
-                "Con los programas (winget, Store) la IA solo resume las notas de versión, sin leer tu código: un \
-                 modelo más barato basta. Vacío = el mismo de arriba.",
+                t!(
+                    "Con los programas (winget, Store) la IA solo resume las notas de versión, sin leer tu código: un \
+                     modelo más barato basta. Vacío = el mismo de arriba.",
+                    "For programs (winget, Store) the AI only summarizes the release notes, without reading your \
+                     code: a cheaper model is enough. Empty = same as above."
+                ),
                 Letra::Nota,
                 t.texto2,
             );
         }
         if matches!(p, ANTHROPIC | COMPATIBLE) {
             let titulo = if p == COMPATIBLE {
-                "Clave de API (opcional; Ollama no la necesita)"
+                t!("Clave de API (opcional; Ollama no la necesita)", "API key (optional; Ollama does not need one)")
             } else {
-                "Clave de API"
+                t!("Clave de API", "API key")
             };
             y = campo(m, y + 14.0, titulo, CLAVE);
             y = texto(
                 m,
                 y + 6.0,
-                "Se guarda cifrada con tu sesión de Windows (DPAPI): solo tú, en este equipo, puedes leerla. Déjala \
-                 vacía para conservar la que ya hay.",
+                t!(
+                    "Se guarda cifrada con tu sesión de Windows (DPAPI): solo tú, en este equipo, puedes leerla. \
+                     Déjala vacía para conservar la que ya hay.",
+                    "Stored encrypted with your Windows account (DPAPI): only you, on this PC, can read it. Leave it \
+                     empty to keep the current one."
+                ),
                 Letra::Parrafo,
                 t.texto2,
             );
@@ -287,27 +332,43 @@ impl AjustesIa {
         for (i, titulo, detalle, activa) in [
             (
                 TODAS,
-                "Revisar todas las actualizaciones, no solo las versiones mayores (no se aplica nada que la IA no dé \
-                 por seguro)",
+                t!(
+                    "Revisar todas las actualizaciones, no solo las versiones mayores (no se aplica nada que la IA no \
+                     dé por seguro)",
+                    "Review all updates, not just major versions (nothing is applied unless the AI considers it safe)"
+                ),
                 "",
                 p != SIN_IA,
             ),
             (
                 A_FONDO,
-                "Investigar a fondo (Claude Code): busca en internet y después lee tus proyectos",
-                "Dos sesiones separadas: la que busca en internet no puede leer tus archivos, y la que lee tus \
-                 proyectos no tiene red. Tarda más y gasta más de tu suscripción.",
+                t!(
+                    "Investigar a fondo (Claude Code): busca en internet y después lee tus proyectos",
+                    "Investigate in depth (Claude Code): searches the web and then reads your projects"
+                ),
+                t!(
+                    "Dos sesiones separadas: la que busca en internet no puede leer tus archivos, y la que lee tus \
+                     proyectos no tiene red. Tarda más y gasta más de tu suscripción.",
+                    "Two separate sessions: the one that searches the web cannot read your files, and the one that \
+                     reads your projects has no network access. It takes longer and uses more of your subscription."
+                ),
                 p == CLAUDE_CODE,
             ),
             (
                 APLICAR,
-                "Si la IA dice que una versión mayor es segura, aplicarla sola (con la vuelta atrás de siempre)",
+                t!(
+                    "Si la IA dice que una versión mayor es segura, aplicarla sola (con la vuelta atrás de siempre)",
+                    "If the AI says a major version is safe, apply it automatically (with the usual rollback)"
+                ),
                 "",
                 p != SIN_IA,
             ),
             (
                 VER_CODIGO,
-                "Dejar que la IA vea el código de mis proyectos que usa el paquete",
+                t!(
+                    "Dejar que la IA vea el código de mis proyectos que usa el paquete",
+                    "Let the AI see the code in my projects that uses the package"
+                ),
                 "",
                 p != SIN_IA,
             ),
@@ -315,7 +376,10 @@ impl AjustesIa {
             y += m.casilla(l, x, y, an, i, titulo, detalle, false, activa) + 10.0;
         }
 
-        y = texto(m, y + 8.0, "Revisiones como mucho al día", Letra::ParrafoSemi, t.texto) + 6.0;
+        y = texto(m, y + 8.0, t!(
+            "Revisiones como mucho al día",
+            "Maximum reviews per day"
+        ), Letra::ParrafoSemi, t.texto) + 6.0;
         let numero = Caja::new(x, y, 160.0, 36.0);
         m.cuadro(l, numero, LIMITE);
         for (a, x, arriba) in [
@@ -338,34 +402,61 @@ impl AjustesIa {
         y = texto(
             m,
             y + 42.0,
-            "El agente no revisa más al día (0 = sin límite); lo que falta espera a mañana. «Revisar con IA» en la \
-             ventana no se para por el límite.",
+            t!(
+                "El agente no revisa más al día (0 = sin límite); lo que falta espera a mañana. «Revisar con IA» en \
+                 la ventana no se para por el límite.",
+                "The agent stops at this number each day (0 = no limit); the rest waits until tomorrow. “Review with \
+                 AI” in the window ignores the limit."
+            ),
             Letra::Nota,
             t.texto2,
         );
 
-        y = texto(m, y + 18.0, "Consumo", Letra::ParrafoSemi, t.texto) + 6.0;
+        y = texto(m, y + 18.0, t!("Consumo", "Usage"), Letra::ParrafoSemi, t.texto) + 6.0;
         y = texto(m, y, &self.consumo, Letra::Parrafo, t.texto2);
         y = texto(
             m,
             y + 4.0,
-            "Coste estimado = lo que costaría por la API; con tu suscripción de Claude no se cobra aparte. Para ver \
-             cuánto te queda del límite, escribe /usage en «claude».",
+            t!(
+                "Coste estimado = lo que costaría por la API; con tu suscripción de Claude no se cobra aparte. Para \
+                 ver cuánto te queda del límite, escribe /usage en «claude».",
+                "Estimated cost = what it would cost through the API; with your Claude subscription it is not charged \
+                 separately. To see how much of your limit is left, type /usage in “claude”."
+            ),
             Letra::Nota,
             t.texto3,
         );
-        y = texto(m, y + 18.0, "Privacidad", Letra::ParrafoSemi, t.texto) + 6.0;
+        y = texto(m, y + 18.0, t!("Privacidad", "Privacy"), Letra::ParrafoSemi, t.texto) + 6.0;
         y += m.casilla(
             l,
             x,
             y,
             an,
             VULNERABILIDADES,
-            "Avisar de las vulnerabilidades conocidas (con o sin IA)",
-            "Envía a OSV.dev (de Google) los nombres y versiones de los módulos de Python y npm que tengan una \
-             actualización.",
+            t!(
+                "Avisar de las vulnerabilidades conocidas (con o sin IA)",
+                "Warn about known vulnerabilities (with or without AI)"
+            ),
+            t!(
+                "Envía a OSV.dev (de Google) los nombres y versiones de los módulos de Python y npm que tengan una \
+                 actualización.",
+                "Sends OSV.dev (run by Google) the names and versions of the Python and npm modules that have an \
+                 update."
+            ),
             false,
             true,
+        );
+        y = texto(m, y + 18.0, t!("Idioma", "Language"), Letra::ParrafoSemi, t.texto) + 6.0;
+        m.lista(l, Caja::new(x, y, an, 36.0), 1);
+        y = texto(
+            m,
+            y + 42.0,
+            t!(
+                "Se aplica del todo al volver a abrir WinGestor.",
+                "Fully applied the next time WinGestor is opened."
+            ),
+            Letra::Nota,
+            t.texto2,
         );
         if !self.estado.is_empty() {
             y = texto(m, y + 16.0, &self.estado, Letra::Parrafo, t.texto);

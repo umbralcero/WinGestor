@@ -57,7 +57,10 @@ pub fn anotar_fallos() {
             .downcast_ref::<&str>()
             .map(|s| (*s).to_owned())
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "sin detalles".to_owned());
-        escribir(&format!("Error inesperado en el icono{donde}: {que}"));
+            .unwrap_or_else(|| t!("sin detalles", "no details").to_owned());
+        escribir(&tf!(
+            "Error inesperado en el icono{donde}: {que}",
+            "Error: unexpected failure in the icon{donde}: {que}"
+        ));
     }));
 }

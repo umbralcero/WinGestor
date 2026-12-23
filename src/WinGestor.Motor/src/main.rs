@@ -18,6 +18,9 @@
 
 #![windows_subsystem = "windows"]
 
+// El primero: los demás usan sus macros.
+#[macro_use]
+mod idioma;
 mod abiertos;
 mod ajustes;
 mod app;
@@ -51,6 +54,7 @@ use std::fmt::Write as _;
 
 fn main() {
     registro::anotar_fallos();
+    idioma::fijar(ajustes::Ajustes::cargar().language.as_deref());
     procesos::refrescar_path();
     // WinRT (lista de apps de la Store).
     // SAFETY: se inicializa una vez, al principio, en el hilo principal.

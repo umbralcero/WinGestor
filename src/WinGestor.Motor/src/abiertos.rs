@@ -108,8 +108,9 @@ impl Abierta {
         if self.vinculados.is_empty() {
             self.nombre.clone()
         } else {
-            format!(
+            tf!(
                 "{} (y {}, que usan sus archivos)",
+                "{} (and {}, which are using its files)",
                 self.nombre,
                 self.vinculados.join(", ")
             )
@@ -578,12 +579,13 @@ pub fn cerrar_para_actualizar(abiertas: &[&Abierta], espera: Duration) -> Vec<us
     }
     let codigo = gestor_de_reinicio(&principales);
     let nombres: Vec<String> = abiertas.iter().map(|a| a.descripcion()).collect();
-    registro::escribir(&format!(
+    registro::escribir(&tf!(
         "Gestor de reinicio: {} ({})",
+        "Restart Manager: {} ({})",
         if codigo == 0 {
-            "cerrados".to_owned()
+            t!("cerrados", "closed").to_owned()
         } else {
-            format!("código {codigo}")
+            tf!("código {codigo}", "code {codigo}")
         },
         nombres.join(", ")
     ));
@@ -627,7 +629,11 @@ pub fn cerrar_para_actualizar(abiertas: &[&Abierta], espera: Duration) -> Vec<us
 
 /// Cierre forzado de lo que sigue abierto (lo pide el usuario en la ventana: se pierde lo que no esté guardado).
 pub fn forzar(abiertas: &[&Abierta]) {
-    for p in abiertas.iter().flat_map(|a| a.procesos.iter()).filter(|p| p.vivo()) {
+    for p in abiertas
+        .iter()
+        .flat_map(|a| a.procesos.iter())
+        .filter(|p| p.vivo())
+    {
         terminar_arbol(p);
     }
 }
@@ -732,7 +738,12 @@ pub fn reabrir(objetivo: &str) -> Option<String> {
     } else {
         match ejecutable_movido(objetivo) {
             Some(exe) => (exe, None),
-            None => return Some(format!("No se pudo volver a abrir {nombre} (ya no existe)")),
+            None => {
+                return Some(tf!(
+                    "No se pudo volver a abrir {nombre} (ya no existe)",
+                    "Could not reopen {nombre} (it no longer exists)"
+                ));
+            }
         }
     };
     let argumentos = argumentos.map(ancho);
@@ -751,7 +762,10 @@ pub fn reabrir(objetivo: &str) -> Option<String> {
     if resultado as usize > 32 {
         None
     } else {
-        Some(format!("No se pudo volver a abrir {nombre}"))
+        Some(tf!(
+            "No se pudo volver a abrir {nombre}",
+            "Could not reopen {nombre}"
+        ))
     }
 }
 

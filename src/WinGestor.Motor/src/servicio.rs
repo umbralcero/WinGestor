@@ -74,7 +74,10 @@ pub fn version() -> Option<String> {
             Ok(r) if r.ok => r.version,
             Ok(_) => None,
             Err(e) => {
-                registro::escribir(&format!("Servicio de WinGestor no disponible: {e}"));
+                registro::escribir(&tf!(
+                    "Servicio de WinGestor no disponible: {e}",
+                    "WinGestor service not available: {e}"
+                ));
                 None
             }
         }
@@ -103,9 +106,9 @@ pub fn actualizar(id: &str) -> Result<(), String> {
     if r.ok {
         Ok(())
     } else {
-        Err(r
-            .error
-            .unwrap_or_else(|| "error desconocido del servicio".to_owned()))
+        Err(r.error.unwrap_or_else(|| {
+            t!("error desconocido del servicio", "unknown service error").to_owned()
+        }))
     }
 }
 
@@ -128,8 +131,9 @@ fn enviar(peticion: &Peticion, limite: Duration) -> Result<Respuesta, String> {
         )
     };
     if handle == INVALID_HANDLE_VALUE {
-        return Err(format!(
+        return Err(tf!(
             "no se pudo conectar con el servicio: {}",
+            "could not connect to the service: {}",
             std::io::Error::last_os_error()
         ));
     }
@@ -143,14 +147,21 @@ fn enviar(peticion: &Peticion, limite: Duration) -> Result<Respuesta, String> {
     if unsafe { GetNamedPipeServerSessionId(tuberia.as_raw_handle() as HANDLE, &mut sesion) } == 0
         || sesion != 0
     {
-        return Err("la tubería del servicio no la atiende el servicio de Windows".to_owned());
+        return Err(t!(
+            "la tubería del servicio no la atiende el servicio de Windows",
+            "the service pipe is not served by the Windows service"
+        )
+        .to_owned());
     }
 
     let mut linea = serde_json::to_string(peticion).map_err(|e| e.to_string())?;
     linea.push('\n');
-    (&tuberia)
-        .write_all(linea.as_bytes())
-        .map_err(|e| format!("no se pudo hablar con el servicio: {e}"))?;
+    (&tuberia).write_all(linea.as_bytes()).map_err(|e| {
+        tf!(
+            "no se pudo hablar con el servicio: {e}",
+            "could not talk to the service: {e}"
+        )
+    })?;
 
     // La respuesta se lee en otro hilo para poder dejar de esperar al pasar el límite.
     let lector = tuberia.try_clone().map_err(|e| e.to_string())?;
@@ -162,14 +173,27 @@ fn enviar(peticion: &Peticion, limite: Duration) -> Result<Respuesta, String> {
     });
     match recibir.recv_timeout(limite) {
         Ok(Ok(respuesta)) if !respuesta.trim().is_empty() => serde_json::from_str(respuesta.trim())
-            .map_err(|e| format!("respuesta del servicio no válida: {e}")),
-        Ok(Ok(_)) => Err("el servicio ha cerrado la conexión".to_owned()),
-        Ok(Err(e)) => Err(format!("el servicio ha cerrado la conexión: {e}")),
+            .map_err(|e| {
+                tf!(
+                    "respuesta del servicio no válida: {e}",
+                    "invalid response from the service: {e}"
+                )
+            }),
+        Ok(Ok(_)) => Err(t!(
+            "el servicio ha cerrado la conexión",
+            "the service closed the connection"
+        )
+        .to_owned()),
+        Ok(Err(e)) => Err(tf!(
+            "el servicio ha cerrado la conexión: {e}",
+            "the service closed the connection: {e}"
+        )),
         Err(_) => {
             // SAFETY: handle válido mientras viva `tuberia`; cancela la lectura pendiente del otro hilo.
             unsafe { CancelIoEx(tuberia.as_raw_handle() as HANDLE, null()) };
-            Err(format!(
+            Err(tf!(
                 "el servicio no ha respondido en {} minutos",
+                "the service did not respond within {} minutes",
                 limite.as_secs() / 60
             ))
         }

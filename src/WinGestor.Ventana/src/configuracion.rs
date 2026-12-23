@@ -10,7 +10,7 @@ use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE}
 use windows::core::w;
 use windows_sys::Win32::System::Registry::HKEY_CURRENT_USER;
 
-use crate::{ajustes, util};
+use crate::{ajustes, idioma, util};
 
 pub const DIRECCION: &str = "http://localhost:11434/v1";
 
@@ -127,9 +127,15 @@ pub fn hay_clave(proveedor: usize) -> bool {
 /// Guarda la clave cifrada con DPAPI para el usuario de Windows (la lee `ia/proveedores.rs` del motor). Nunca se escribe
 /// en settings.json ni en el registro.
 pub fn guardar_clave(proveedor: usize, clave: &str) -> Result<(), String> {
-    let cifrada = cifrar(clave.trim().as_bytes()).ok_or("no se pudo cifrar la clave")?;
+    let cifrada = cifrar(clave.trim().as_bytes()).ok_or(t!(
+        "no se pudo cifrar la clave",
+        "could not encrypt the key"
+    ))?;
     let _ = std::fs::create_dir_all(util::carpeta_datos());
-    std::fs::write(archivo_clave(proveedor), cifrada).map_err(|e| format!("no se pudo guardar la clave: {e}"))
+    std::fs::write(archivo_clave(proveedor), cifrada).map_err(|e| tf!(
+        "no se pudo guardar la clave: {e}",
+        "could not save the key: {e}"
+    ))
 }
 
 fn cifrar(datos: &[u8]) -> Option<Vec<u8>> {
@@ -184,25 +190,26 @@ fn resumir_consumo(texto: &str, hoy: i64) -> String {
         let desde = hoy - dias * 86400;
         let dentro: Vec<_> = apuntes.iter().filter(|a| a.0 >= desde).collect();
         if dentro.is_empty() {
-            return format!("{nombre}: nada");
+            return tf!("{nombre}: nada", "{nombre}: none");
         }
         let coste: f64 = dentro.iter().map(|a| a.2).sum();
         format!(
             "{nombre}: {} {}, {} tokens{}",
             dentro.len(),
-            if dentro.len() == 1 { "revisión" } else { "revisiones" },
+            if dentro.len() == 1 { t!("revisión", "review") } else { t!("revisiones", "reviews") },
             util::miles(dentro.iter().map(|a| a.1).sum()),
             if coste > 0.0 {
-                format!(", {} $ estimados", format!("{coste:.2}").replace('.', ","))
+                let coste = idioma::decimales(format!("{coste:.2}"));
+                tf!(", {coste} $ estimados", ", est. ${coste}")
             } else {
                 String::new()
             }
         )
     };
     [
-        linea("Hoy", 0),
-        linea("Últimos 7 días", 6),
-        linea("Últimos 30 días", 29),
+        linea(t!("Hoy", "Today"), 0),
+        linea(t!("Últimos 7 días", "Last 7 days"), 6),
+        linea(t!("Últimos 30 días", "Last 30 days"), 29),
     ]
     .join("\n")
 }

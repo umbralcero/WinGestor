@@ -19,7 +19,9 @@ use crate::util;
 
 /// Igual que `PROTOCOLO` en ventana.rs del motor (lo comprueba una prueba).
 const PROTOCOLO: u64 = 2;
-const CERRADO: &str = "el motor de WinGestor se ha cerrado";
+fn cerrado() -> &'static str {
+    t!("el motor de WinGestor se ha cerrado", "the WinGestor engine has closed")
+}
 
 /// Quién espera los eventos de cada orden, por su número. `None`: el motor ya no está.
 type Pendientes = Mutex<Option<HashMap<u64, Sender<Value>>>>;
@@ -72,12 +74,15 @@ impl Motor {
     pub fn lanzar() -> Result<Self, String> {
         let exe = util::carpeta_programa().join("WinGestor.Motor.exe");
         if !exe.is_file() {
-            return Err("falta WinGestor.Motor.exe junto a WinGestor.exe".into());
+            return Err(t!(
+                "falta WinGestor.Motor.exe junto a WinGestor.exe",
+                "WinGestor.Motor.exe is missing next to WinGestor.exe"
+            ).into());
         }
         // SAFETY: solo genera un identificador aleatorio.
         let guid = unsafe { windows::Win32::System::Com::CoCreateGuid() }.map_err(|e| e.message())?;
         let nombre = format!("WinGestor.Ventana.{:032x}", guid.to_u128());
-        let sid = sid_propio().ok_or("no se pudo saber qué usuario es")?;
+        let sid = sid_propio().ok_or(t!("no se pudo saber qué usuario es", "could not identify the current user"))?;
         let tuberia = Tuberia::crear(
             &format!(r"\\.\pipe\{nombre}"),
             &format!("D:P(A;;GRGW;;;{sid})"),
@@ -90,12 +95,15 @@ impl Motor {
             .args(["--ventana", &nombre])
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
-            .map_err(|e| format!("no se pudo lanzar el motor: {e}"))?;
+            .map_err(|e| tf!("no se pudo lanzar el motor: {e}", "could not start the engine: {e}"))?;
         if !tuberia.esperar_cliente(Some(proceso.as_raw_handle().cast())) {
-            return Err("el motor de WinGestor no responde".into());
+            return Err(t!("el motor de WinGestor no responde", "the WinGestor engine is not responding").into());
         }
         if tuberia.pid_cliente() != Some(proceso.id()) {
-            return Err("se ha conectado otro proceso en lugar del motor de WinGestor".into());
+            return Err(t!(
+                "se ha conectado otro proceso en lugar del motor de WinGestor",
+                "another process connected instead of the WinGestor engine"
+            ).into());
         }
 
         let motor = Self {
@@ -132,8 +140,11 @@ impl Motor {
         });
         match saludado.recv_timeout(Duration::from_secs(20)) {
             Ok(true) => Ok(motor),
-            Ok(false) => Err("el motor de WinGestor es de otra versión".into()),
-            Err(_) => Err("el motor de WinGestor no responde".into()),
+            Ok(false) => Err(t!(
+                "el motor de WinGestor es de otra versión",
+                "the WinGestor engine is a different version"
+            ).into()),
+            Err(_) => Err(t!("el motor de WinGestor no responde", "the WinGestor engine is not responding").into()),
         }
     }
 
@@ -161,10 +172,10 @@ impl Motor {
         datos["N"] = json!(n);
         datos["Orden"] = json!(orden);
         let (envio, eventos) = channel();
-        abrir(&self.pendientes).as_mut().ok_or(CERRADO)?.insert(n, envio);
-        self.tuberia.enviar(&datos).map_err(|_| CERRADO)?;
+        abrir(&self.pendientes).as_mut().ok_or_else(cerrado)?.insert(n, envio);
+        self.tuberia.enviar(&datos).map_err(|_| cerrado())?;
         loop {
-            let v = eventos.recv().map_err(|_| CERRADO)?;
+            let v = eventos.recv().map_err(|_| cerrado())?;
             if v["Tipo"] != "fin" {
                 evento(&v);
             } else if let Some(e) = v["Error"].as_str() {

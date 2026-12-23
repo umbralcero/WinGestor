@@ -5,6 +5,8 @@
 **Mantiene Windows al día sin romper nada ni molestarte.** Reúne en una sola lista los programas y módulos de
 winget, Microsoft Store, pip, npm y PowerShell Gallery, aplica solo lo que es seguro y te propone el resto.
 
+Está en español y en inglés: usa el idioma de Windows o el que elijas en el icono junto al reloj.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ventana-oscuro.png">
   <img src="docs/ventana-claro.png" alt="Ventana de WinGestor: lista de programas y módulos con su versión, la disponible y si es seguro actualizar">

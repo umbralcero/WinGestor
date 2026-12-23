@@ -89,28 +89,28 @@ impl Accion {
 
     pub fn nombre(self) -> &'static str {
         match self {
-            Self::Recargar => "Recargar",
-            Self::Historial => "Historial",
-            Self::Revisar => "Revisar con IA",
-            Self::Ajustes => "Configurar la IA",
-            Self::ActualizarSeleccion => "Actualizar selección",
-            Self::ActualizarTodo => "Actualizar todo",
-            Self::Anterior => "Versión anterior",
-            Self::Desinstalar => "Desinstalar",
-            Self::Buscar => "Buscar",
-            Self::Instalar => "Instalar",
-            Self::ActualizarApp => "Actualizar WinGestor",
-            Self::RestaurarAgente => "Volver a ponerlo",
-            Self::QuitarAgente => "Ya no lo quiero",
-            Self::AbrirArchivo => "Abrir el archivo",
-            Self::Probar => "Probar",
-            Self::Guardar => "Guardar",
-            Self::Cancelar => "Cancelar",
-            Self::Mas => "Más",
-            Self::Menos => "Menos",
-            Self::InstalarFaltan => "Instalar lo que falta",
-            Self::Atras => "Atrás",
-            Self::Siguiente => "Siguiente",
+            Self::Recargar => t!("Recargar", "Reload"),
+            Self::Historial => t!("Historial", "History"),
+            Self::Revisar => t!("Revisar con IA", "Review with AI"),
+            Self::Ajustes => t!("Configurar la IA", "AI settings"),
+            Self::ActualizarSeleccion => t!("Actualizar selección", "Update selected"),
+            Self::ActualizarTodo => t!("Actualizar todo", "Update all"),
+            Self::Anterior => t!("Versión anterior", "Previous version"),
+            Self::Desinstalar => t!("Desinstalar", "Uninstall"),
+            Self::Buscar => t!("Buscar", "Search"),
+            Self::Instalar => t!("Instalar", "Install"),
+            Self::ActualizarApp => t!("Actualizar WinGestor", "Update WinGestor"),
+            Self::RestaurarAgente => t!("Volver a ponerlo", "Put it back"),
+            Self::QuitarAgente => t!("Ya no lo quiero", "I no longer want it"),
+            Self::AbrirArchivo => t!("Abrir el archivo", "Open the file"),
+            Self::Probar => t!("Probar", "Test"),
+            Self::Guardar => t!("Guardar", "Save"),
+            Self::Cancelar => t!("Cancelar", "Cancel"),
+            Self::Mas => t!("Más", "More"),
+            Self::Menos => t!("Menos", "Less"),
+            Self::InstalarFaltan => t!("Instalar lo que falta", "Install what's missing"),
+            Self::Atras => t!("Atrás", "Back"),
+            Self::Siguiente => t!("Siguiente", "Next"),
         }
     }
 }
@@ -399,9 +399,9 @@ impl Marco {
         let titulo = self.titulo.clone();
         self.texto(l, &titulo, Caja::new(48.0, 14.0, 300.0, 20.0), Letra::Titulo, t.texto);
         let todos = [
-            (Zona::Minimizar, "Minimizar"),
-            (Zona::Maximizar, "Maximizar"),
-            (Zona::Cerrar, "Cerrar"),
+            (Zona::Minimizar, t!("Minimizar", "Minimize")),
+            (Zona::Maximizar, t!("Maximizar", "Maximize")),
+            (Zona::Cerrar, t!("Cerrar", "Close")),
         ];
         let botones = if self.fija { &todos[2..] } else { &todos[..] };
         for (i, (z, nombre)) in botones.iter().rev().enumerate() {

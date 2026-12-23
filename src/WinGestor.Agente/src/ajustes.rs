@@ -13,6 +13,7 @@ use windows_sys::Win32::System::Registry::{
     RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
 };
 
+use crate::idioma;
 use crate::util::{self, ancho};
 
 /// Consultar en OSV.dev las vulnerabilidades de los módulos de pip y npm (activado si no se ha elegido).
@@ -49,6 +50,28 @@ pub fn configurado() -> bool {
 
 fn esta_configurado(json: &Map<String, Value>) -> bool {
     json.get("FirstRunDone").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// El idioma elegido ("es" o "en"), o None si es el de Windows.
+pub fn idioma() -> Option<String> {
+    idioma_de(&leer_json())
+}
+
+fn idioma_de(json: &Map<String, Value>) -> Option<String> {
+    json.get(idioma::AJUSTE)
+        .and_then(Value::as_str)
+        .filter(|i| matches!(*i, "es" | "en"))
+        .map(str::to_owned)
+}
+
+/// Pone los textos en el idioma elegido.
+pub fn fijar_idioma() {
+    idioma::fijar(idioma().as_deref());
+}
+
+pub fn elegir_idioma(elegido: Option<&str>) {
+    cambiar(idioma::AJUSTE, elegido.map_or(Value::Null, Value::from));
+    fijar_idioma();
 }
 
 /// Lo que usa el agente (con los mismos valores por defecto que AppSettings).
@@ -166,5 +189,14 @@ mod pruebas {
         assert!(!esta_configurado(&Map::new()));
         assert!(!esta_configurado(&json(r#"{"FirstRunDone":false,"Paused":false}"#)));
         assert!(esta_configurado(&json(r#"{"FirstRunDone":true}"#)));
+    }
+
+    #[test]
+    fn idioma_elegido() {
+        let de = |t: &str| idioma_de(&serde_json::from_str(t).unwrap());
+        assert_eq!(de("{}"), None);
+        assert_eq!(de(r#"{"Language":null}"#), None);
+        assert_eq!(de(r#"{"Language":"fr"}"#), None);
+        assert_eq!(de(r#"{"Language":"en"}"#).as_deref(), Some("en"));
     }
 }

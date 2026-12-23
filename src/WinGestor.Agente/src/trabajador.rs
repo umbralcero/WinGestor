@@ -157,7 +157,10 @@ impl Canal {
         let copia = canal.clone();
         std::thread::spawn(move || {
             if let Err(e) = copia.atender() {
-                registro::escribir(&format!("No se pudo crear la tubería del agente: {e}"));
+                registro::escribir(&tf!(
+                    "No se pudo crear la tubería del agente: {e}",
+                    "Could not create the agent's pipe: {e}"
+                ));
             }
         });
         canal
@@ -272,7 +275,10 @@ impl Canal {
                     let canal = self.clone();
                     std::thread::spawn(move || canal.leer_conexion(id, tuberia));
                 }
-                None => registro::escribir(&format!("Conexión rechazada a la tubería del agente (proceso {pid})")),
+                None => registro::escribir(&tf!(
+                    "Conexión rechazada a la tubería del agente (proceso {pid})",
+                    "Connection to the agent's pipe rejected (process {pid})"
+                )),
             }
         }
     }
@@ -320,13 +326,19 @@ impl Canal {
                         self.saludado(id, &tuberia);
                     }
                     (false, Some(Mensaje::Hola { version, app })) => {
-                        registro::escribir(&format!(
-                            "WinGestor {app} habla otra versión del protocolo ({version}, este icono: {PROTOCOLO}): se ignora"
+                        registro::escribir(&tf!(
+                            "WinGestor {app} habla otra versión del protocolo ({version}, este icono: {PROTOCOLO}): \
+                             se ignora",
+                            "WinGestor {app} uses another protocol version ({version}, this icon: {PROTOCOLO}): \
+                             ignored"
                         ));
                         break 'conexion;
                     }
                     (false, _) => {
-                        registro::escribir("Conexión a la tubería del agente sin saludo: se cierra");
+                        registro::escribir(t!(
+                            "Conexión a la tubería del agente sin saludo: se cierra",
+                            "Connection to the agent's pipe without a greeting: closed"
+                        ));
                         break 'conexion;
                     }
                     (true, Some(Mensaje::Evento(evento))) => self.meter(id, evento),

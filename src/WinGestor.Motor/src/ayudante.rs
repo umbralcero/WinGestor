@@ -76,15 +76,28 @@ impl Ayudante {
     /// Lanza el ayudante (aquí sale el aviso de UAC) y se conecta a él. El error explica por qué no está disponible.
     pub fn lanzar() -> Result<Ayudante, String> {
         let nombre = format!("WinGestor.Ayudante.{}", util::aleatorio());
-        let sid = sid_propio().ok_or("no se pudo saber la cuenta de este usuario")?;
+        let sid = sid_propio().ok_or(t!(
+            "no se pudo saber la cuenta de este usuario",
+            "could not identify this user's account"
+        ))?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let parametros = format!("--ayudante {} {nombre} {sid}", std::process::id());
         let proceso = elevado(&exe, &parametros).map_err(|error| {
             if error == ERROR_CANCELLED {
-                registro::escribir("Ayudante de administrador: aviso de UAC rechazado");
-                "no se aceptó el aviso de permisos al abrir WinGestor".to_owned()
+                registro::escribir(t!(
+                    "Ayudante de administrador: aviso de UAC rechazado",
+                    "Administrator helper: UAC prompt declined"
+                ));
+                t!(
+                    "no se aceptó el aviso de permisos al abrir WinGestor",
+                    "the permission prompt was declined when WinGestor opened"
+                )
+                .to_owned()
             } else {
-                format!("no se pudo lanzar el ayudante de administrador (error {error})")
+                tf!(
+                    "no se pudo lanzar el ayudante de administrador (error {error})",
+                    "could not start the administrator helper (error {error})"
+                )
             }
         })?;
         // SAFETY: handle del proceso lanzado.
@@ -96,12 +109,22 @@ impl Ayudante {
         loop {
             if let Some(tuberia) = Tuberia::abrir(&ruta, 500) {
                 if tuberia.pid_servidor() != Some(pid) {
-                    registro::escribir(
-                        "Ayudante de administrador: la tubería no la atiende el ayudante lanzado",
-                    );
-                    return Err("no se pudo conectar con el ayudante de administrador".to_owned());
+                    registro::escribir(t!(
+                        "Ayudante de administrador: la tubería no la atiende el ayudante \
+                             lanzado",
+                        "Administrator helper: the pipe is not served by the helper that was \
+                             started"
+                    ));
+                    return Err(t!(
+                        "no se pudo conectar con el ayudante de administrador",
+                        "could not connect to the administrator helper"
+                    )
+                    .to_owned());
                 }
-                registro::escribir("Ayudante de administrador conectado");
+                registro::escribir(t!(
+                    "Ayudante de administrador conectado",
+                    "Administrator helper connected"
+                ));
                 return Ok(Ayudante {
                     tuberia,
                     lectura: Mutex::new(Vec::new()),
@@ -110,8 +133,15 @@ impl Ayudante {
             // SAFETY: handle propio.
             let vivo = unsafe { WaitForSingleObject(proceso.0, 0) } == WAIT_TIMEOUT;
             if !vivo || Instant::now() > limite {
-                let motivo = "no se pudo conectar con el ayudante de administrador".to_owned();
-                registro::escribir(&format!("Ayudante de administrador: {motivo}"));
+                let motivo = t!(
+                    "no se pudo conectar con el ayudante de administrador",
+                    "could not connect to the administrator helper"
+                )
+                .to_owned();
+                registro::escribir(&tf!(
+                    "Ayudante de administrador: {motivo}",
+                    "Administrator helper: {motivo}"
+                ));
                 return Err(motivo);
             }
             std::thread::sleep(Duration::from_millis(500));
@@ -125,7 +155,13 @@ impl Ayudante {
             source: origen.to_owned(),
             version: version.map(str::to_owned),
         };
-        let cerrado = || "el ayudante de administrador se ha cerrado".to_owned();
+        let cerrado = || {
+            t!(
+                "el ayudante de administrador se ha cerrado",
+                "the administrator helper has closed"
+            )
+            .to_owned()
+        };
         self.tuberia
             .enviar(&serde_json::to_value(&peticion).map_err(|e| e.to_string())?)
             .map_err(|_| cerrado())?;
@@ -136,7 +172,7 @@ impl Ayudante {
         } else {
             Err(respuesta
                 .error
-                .unwrap_or_else(|| "error desconocido".to_owned()))
+                .unwrap_or_else(|| t!("error desconocido", "unknown error").to_owned()))
         }
     }
 }
@@ -276,7 +312,10 @@ pub fn servir(argumentos: &[String]) -> i32 {
     let tuberia = match Tuberia::crear(&format!(r"\\.\pipe\{nombre}"), &sddl) {
         Ok(t) => t,
         Err(e) => {
-            registro::escribir(&format!("Ayudante: no se pudo crear la tubería ({e})"));
+            registro::escribir(&tf!(
+                "Ayudante: no se pudo crear la tubería ({e})",
+                "Helper: could not create the pipe ({e})"
+            ));
             return 4;
         }
     };
@@ -284,8 +323,9 @@ pub fn servir(argumentos: &[String]) -> i32 {
         return 0;
     }
     if tuberia.pid_cliente() != Some(pid) {
-        registro::escribir(&format!(
+        registro::escribir(&tf!(
             "Ayudante: conexión rechazada de un proceso que no es la ventana (PID {})",
+            "Helper: rejected a connection from a process that is not the window (PID {})",
             tuberia.pid_cliente().unwrap_or_default()
         ));
         return 4;
@@ -296,15 +336,19 @@ pub fn servir(argumentos: &[String]) -> i32 {
     std::thread::spawn(move || {
         // SAFETY: el handle vive hasta el final del proceso (no se cierra antes de salir).
         unsafe { WaitForSingleObject(espera as HANDLE, INFINITE) };
-        registro::escribir("Ayudante de administrador cerrado");
+        registro::escribir(t!(
+            "Ayudante de administrador cerrado",
+            "Administrator helper closed"
+        ));
         std::process::exit(0);
     });
 
-    registro::escribir(&format!(
-        "Ayudante de administrador en marcha para la ventana {pid}"
+    registro::escribir(&tf!(
+        "Ayudante de administrador en marcha para la ventana {pid}",
+        "Administrator helper running for window {pid}"
     ));
     if let Some(error) = winget::usar_modulo_de_equipo() {
-        registro::escribir(&format!("Ayudante: {error}"));
+        registro::escribir(&tf!("Ayudante: {error}", "Helper: {error}"));
     }
     tuberia.leer_lineas(|linea| {
         let respuesta = match atender(linea) {
@@ -321,23 +365,34 @@ pub fn servir(argumentos: &[String]) -> i32 {
             let _ = tuberia.enviar(&valor);
         }
     });
-    registro::escribir("Ayudante de administrador cerrado");
+    registro::escribir(t!(
+        "Ayudante de administrador cerrado",
+        "Administrator helper closed"
+    ));
     0
 }
 
 fn atender(linea: &str) -> Result<(), String> {
-    let peticion: Peticion =
-        serde_json::from_str(linea).map_err(|_| "petición no válida".to_owned())?;
+    let peticion: Peticion = serde_json::from_str(linea)
+        .map_err(|_| t!("petición no válida", "invalid request").to_owned())?;
     if !id_valido(&peticion.id) || peticion.source != "winget" {
-        return Err("petición no válida".to_owned());
+        return Err(t!("petición no válida", "invalid request").to_owned());
     }
     match peticion.version.as_deref() {
         Some(version) => {
-            registro::escribir(&format!("Ayudante: volviendo a {} {version}", peticion.id));
+            registro::escribir(&tf!(
+                "Ayudante: volviendo a {} {version}",
+                "Helper: going back to {} {version}",
+                peticion.id
+            ));
             winget::instalar_version(&peticion.id, &peticion.source, version)
         }
         None => {
-            registro::escribir(&format!("Ayudante: actualizando {}", peticion.id));
+            registro::escribir(&tf!(
+                "Ayudante: actualizando {}",
+                "Helper: updating {}",
+                peticion.id
+            ));
             winget::actualizar_id(&peticion.id, &peticion.source)
         }
     }

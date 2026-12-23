@@ -6,12 +6,12 @@
 winget, the Microsoft Store, pip, npm and the PowerShell Gallery into a single list, applies only what is safe and
 leaves the rest for you to decide.
 
-> [!NOTE]
-> The application's interface is in Spanish only.
+The application speaks English and Spanish: it uses the language of Windows, or the one you choose from its icon next to
+the clock.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/ventana-oscuro.png">
-  <img src="docs/ventana-claro.png" alt="WinGestor window: a list of programs and modules with the installed version, the available one and whether updating is safe">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
+  <img src="docs/window-light.png" alt="WinGestor window: a list of programs and modules with the installed version, the available one and whether updating is safe">
 </picture>
 
 *Screenshot with sample data.*

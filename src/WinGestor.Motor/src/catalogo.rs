@@ -35,14 +35,14 @@ pub fn cargar_fuente(fuente: Fuente, proyectos: &[PathBuf]) -> (Vec<Paquete>, Ve
                 paquetes,
                 errores
                     .into_iter()
-                    .map(|e| format!("{}: {e}", fuente.nombre()))
+                    .map(|e| format!("{}: {e}", fuente.rotulo()))
                     .collect(),
             );
         }
     };
     match resultado {
         Ok(paquetes) => (paquetes, Vec::new()),
-        Err(e) => (Vec::new(), vec![format!("{}: {e}", fuente.nombre())]),
+        Err(e) => (Vec::new(), vec![format!("{}: {e}", fuente.rotulo())]),
     }
 }
 
@@ -68,7 +68,11 @@ pub fn cargar_por_partes(parcial: &(dyn Fn(Vec<Paquete>, Vec<Fuente>) + Sync)) -
                     .unwrap_or_else(|_| {
                         (
                             Vec::new(),
-                            vec![format!("{}: error inesperado", f.nombre())],
+                            vec![tf!(
+                                "{}: error inesperado",
+                                "{}: unexpected error",
+                                f.rotulo()
+                            )],
                         )
                     });
                 let _ = envio.send((f, resultado));
@@ -169,14 +173,14 @@ pub fn desinstalar(p: &Paquete) -> Result<(), String> {
             None,
         )?,
         Fuente::Npm => procesos::ejecutar(
-            npm::npm().ok_or("no se encontró npm")?,
+            npm::npm().ok_or(t!("no se encontró npm", "npm was not found"))?,
             &["uninstall", "-g", id],
             procesos::INSTALACION,
             None,
         )?,
         Fuente::PowerShell => {
             if !matches!(dato, "CurrentUser" | "AllUsers") {
-                return Err("ámbito desconocido".to_owned());
+                return Err(t!("ámbito desconocido", "unknown scope").to_owned());
             }
             procesos::powershell(
                 &format!(

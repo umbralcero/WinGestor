@@ -47,7 +47,7 @@ struct Inicio {
 
 pub fn abrir() -> Result<HWND> {
     let forma = Forma {
-        titulo: "Configurar WinGestor".into(),
+        titulo: t!("Configurar WinGestor", "Set up WinGestor").into(),
         tamano: (640.0, 560.0),
         minimo: (0.0, 0.0),
         fija: true,
@@ -110,11 +110,14 @@ fn pedir_requisitos(envio: &Envio, instalar: bool) {
     envio.mandar(Recado::Requisitos(r));
     if let (Some(nombre), Some(pagina)) = (tienda["Nombre"].as_str(), tienda["Pagina"].as_str()) {
         let p = Pregunta {
-            titulo: "Hay que instalar algo a mano".into(),
-            texto: format!("Falta «{nombre}» y hay que instalarlo a mano.\n\n¿Abrir su página en Microsoft Store?"),
-            principal: Some("Abrir Microsoft Store".into()),
+            titulo: t!("Hay que instalar algo a mano", "Something must be installed by hand").into(),
+            texto: tf!(
+                "Falta «{nombre}» y hay que instalarlo a mano.\n\n¿Abrir su página en Microsoft Store?",
+                "“{nombre}” is missing and must be installed by hand.\n\nOpen its page in Microsoft Store?"
+            ),
+            principal: Some(t!("Abrir Microsoft Store", "Open Microsoft Store").into()),
             secundaria: None,
-            cerrar: "Ahora no".into(),
+            cerrar: t!("Ahora no", "Not now").into(),
         };
         if envio.preguntar(p) == Respuesta::Principal {
             marco::abrir_con_windows(pagina);
@@ -126,7 +129,7 @@ impl Inicio {
     fn comprobar(&mut self, m: &Marco, instalar: bool) {
         self.ocupado = true;
         self.se_puede_instalar = false;
-        self.subtitulo = "Comprobando lo necesario".into();
+        self.subtitulo = t!("Comprobando lo necesario", "Checking the requirements").into();
         let envio = m.envio.clone();
         std::thread::spawn(move || pedir_requisitos(&envio, instalar));
     }
@@ -135,18 +138,30 @@ impl Inicio {
         let agente = m.casillas[CON_AGENTE];
         configuracion::guardar_primer_inicio(agente, m.casillas[VULNERABILIDADES]);
         let arrancado = if agente { configuracion::arrancar_agente() } else { Ok(()) };
-        registro::escribir(&format!(
-            "Configuración inicial de WinGestor {} (agente: {})",
+        registro::escribir(&tf!(
+            "Configuración inicial de WinGestor {} (agente: {})", "First-time setup of WinGestor {} (agent: {})",
             util::VERSION,
-            if agente { "sí" } else { "no" }
+            if agente { t!("sí", "yes") } else { "no" }
         ));
         self.resultado = match (agente, arrancado) {
-            (_, Err(e)) => ("No se ha podido aplicar la configuración", e.to_string()),
+            (_, Err(e)) => (t!(
+                "No se ha podido aplicar la configuración",
+                "Could not apply the settings"
+            ), e.to_string()),
             (true, _) => (
-                "Listo",
-                "El icono de WinGestor ya está junto al reloj y arrancará con Windows.".into(),
+                t!("Listo", "Ready"),
+                t!(
+                    "El icono de WinGestor ya está junto al reloj y arrancará con Windows.",
+                    "The WinGestor icon is now next to the clock and will start with Windows."
+                ).into(),
             ),
-            (false, _) => ("Listo", "WinGestor está listo. Lo encontrarás en el menú Inicio.".into()),
+            (false, _) => (t!(
+                "Listo",
+                "Ready"
+            ), t!(
+                "WinGestor está listo. Lo encontrarás en el menú Inicio.",
+                "WinGestor is ready. You will find it in the Start menu."
+            ).into()),
         };
         self.paso = Paso::Listo;
         m.foco = Zona::Boton(Accion::Siguiente);
@@ -155,16 +170,19 @@ impl Inicio {
     fn cabecera(&self) -> (String, String) {
         match self.paso {
             Paso::Requisitos => (
-                format!("Configurar WinGestor {}", util::VERSION),
-                format!("Paso 1 de 3 · {}", self.subtitulo),
+                tf!("Configurar WinGestor {}", "Set up WinGestor {}", util::VERSION),
+                tf!("Paso 1 de 3 · {}", "Step 1 of 3 · {}", self.subtitulo),
             ),
             Paso::Modo => (
-                "¿Cómo quieres usarlo?".into(),
-                "Paso 2 de 3 · Se puede cambiar después desde el icono del reloj".into(),
+                t!("¿Cómo quieres usarlo?", "How do you want to use it?").into(),
+                t!(
+                    "Paso 2 de 3 · Se puede cambiar después desde el icono del reloj",
+                    "Step 2 of 3 · You can change this later from the icon next to the clock"
+                ).into(),
             ),
             Paso::Listo => (
                 self.resultado.0.into(),
-                format!("WinGestor {} está configurado", util::VERSION),
+                tf!("WinGestor {} está configurado", "WinGestor {} is set up", util::VERSION),
             ),
         }
     }
@@ -209,27 +227,47 @@ impl Vista for Inicio {
                 for (i, titulo, detalle) in [
                     (
                         CON_AGENTE,
-                        "Aplicación + actualizaciones automáticas (recomendado)",
-                        "Un icono junto al reloj comprueba cada hora y actualiza en segundo plano. Si un programa está \
-                         abierto, te pregunta si reiniciarlo ahora o más tarde. Se configura desde ese icono.",
+                        t!(
+                            "Aplicación + actualizaciones automáticas (recomendado)",
+                            "App + automatic updates (recommended)"
+                        ),
+                        t!(
+                            "Un icono junto al reloj comprueba cada hora y actualiza en segundo plano. Si un programa \
+                             está abierto, te pregunta si reiniciarlo ahora o más tarde. Se configura desde ese \
+                             icono.",
+                            "An icon next to the clock checks every hour and updates in the background. If a program \
+                             is open, it asks whether to restart it now or later. You can change its settings from \
+                             that icon."
+                        ),
                     ),
                     (
                         SOLO_APLICACION,
-                        "Solo la aplicación",
-                        "Abres WinGestor cuando quieras y actualizas a mano.",
+                        t!("Solo la aplicación", "App only"),
+                        t!(
+                            "Abres WinGestor cuando quieras y actualizas a mano.",
+                            "Open WinGestor whenever you like and update by hand."
+                        ),
                     ),
                 ] {
                     y += m.casilla(l, x, y, an, i, titulo, detalle, true, true) + 14.0;
                 }
-                let nota = "Al abrir la ventana, Windows te pedirá permiso una vez para actualizar los programas \
-                            instalados para todo el equipo.";
+                let nota = t!(
+                    "Al abrir la ventana, Windows te pedirá permiso una vez para actualizar los programas instalados \
+                     para todo el equipo.",
+                    "When the window opens, Windows will ask for permission once to update the programs installed for \
+                     all users."
+                );
                 y += 10.0;
                 let al = m.parrafo(l, nota, x, y, an, Letra::Parrafo, t.texto2);
                 m.aviso(Caja::new(x, y, an, al), nota);
                 y += al + 22.0;
-                y += m.parrafo(l, "Privacidad", x, y, an, Letra::ParrafoSemi, t.texto) + 4.0;
-                let nota = "WinGestor no recoge datos tuyos. Consulta los repositorios de tus programas y GitHub para \
-                            saber qué versiones hay, y además:";
+                y += m.parrafo(l, t!("Privacidad", "Privacy"), x, y, an, Letra::ParrafoSemi, t.texto) + 4.0;
+                let nota = t!(
+                    "WinGestor no recoge datos tuyos. Consulta los repositorios de tus programas y GitHub para saber \
+                     qué versiones hay, y además:",
+                    "WinGestor does not collect your data. It queries your programs' repositories and GitHub to find \
+                     out which versions are available, and also:"
+                );
                 let al = m.parrafo(l, nota, x, y, an, Letra::Parrafo, t.texto2);
                 m.aviso(Caja::new(x, y, an, al), nota);
                 y += al + 10.0;
@@ -239,9 +277,13 @@ impl Vista for Inicio {
                     y,
                     an,
                     VULNERABILIDADES,
-                    "Avisar de las vulnerabilidades conocidas",
-                    "Envía a OSV.dev (de Google) los nombres y versiones de los módulos de Python y npm que tengan una \
-                     actualización.",
+                    t!("Avisar de las vulnerabilidades conocidas", "Warn about known vulnerabilities"),
+                    t!(
+                        "Envía a OSV.dev (de Google) los nombres y versiones de los módulos de Python y npm que \
+                         tengan una actualización.",
+                        "Sends OSV.dev (run by Google) the names and versions of the Python and npm modules that have \
+                         an update."
+                    ),
                     false,
                     true,
                 );
@@ -258,9 +300,9 @@ impl Vista for Inicio {
             m.boton(l, MARGEN, y, Accion::InstalarFaltan, Estilo::Normal, !self.ocupado);
         }
         let siguiente = match self.paso {
-            Paso::Requisitos => "Siguiente",
-            Paso::Modo => "Terminar",
-            Paso::Listo => "Abrir WinGestor",
+            Paso::Requisitos => t!("Siguiente", "Next"),
+            Paso::Modo => t!("Terminar", "Finish"),
+            Paso::Listo => t!("Abrir WinGestor", "Open WinGestor"),
         };
         let cancelar = m.ancho_boton(Accion::Cancelar, Accion::Cancelar.nombre());
         let mut x = m.an - MARGEN - m.ancho_boton(Accion::Siguiente, siguiente);
@@ -287,7 +329,7 @@ impl Vista for Inicio {
             (Accion::Siguiente, Paso::Modo) => self.aplicar(m),
             (Accion::Siguiente, Paso::Listo) => match principal::abrir() {
                 Ok(_) => m.cerrar(),
-                Err(e) => m.informar("No se pudo abrir la ventana", &e.message()),
+                Err(e) => m.informar(t!("No se pudo abrir la ventana", "Could not open the window"), &e.message()),
             },
             _ => {}
         }
@@ -325,9 +367,15 @@ impl Vista for Inicio {
                 self.faltan = fin["Faltan"] == true;
                 self.se_puede_instalar = fin["SePuedeInstalar"] == true;
                 self.subtitulo = match (self.faltan, fin["AMano"] == true) {
-                    (false, _) => "Todo lo necesario está instalado",
-                    (true, true) => "Falta algo que hay que instalar a mano (ver abajo)",
-                    (true, false) => "Falta algo: pulsa «Instalar lo que falta»",
+                    (false, _) => t!("Todo lo necesario está instalado", "Everything required is installed"),
+                    (true, true) => t!(
+                        "Falta algo que hay que instalar a mano (ver abajo)",
+                        "Something is missing and must be installed by hand (see below)"
+                    ),
+                    (true, false) => t!(
+                        "Falta algo: pulsa «Instalar lo que falta»",
+                        "Something is missing: click “Install what's missing”"
+                    ),
                 }
                 .into();
                 if !self.faltan {
@@ -336,7 +384,7 @@ impl Vista for Inicio {
             }
             Recado::Requisitos(Err(e)) => {
                 self.ocupado = false;
-                self.subtitulo = format!("No se ha podido comprobar: {e}");
+                self.subtitulo = tf!("No se ha podido comprobar: {e}", "Could not check: {e}");
             }
             _ => {}
         }

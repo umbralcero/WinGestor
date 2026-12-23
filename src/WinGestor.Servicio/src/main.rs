@@ -6,6 +6,10 @@
 //! WinGestor.Servicio.exe --consola  pruebas: lo mismo en primer plano hasta pulsar Ctrl+C.
 //! ```
 
+// El primero: los demás usan sus macros.
+#[macro_use]
+#[path = "../../WinGestor.Motor/src/idioma.rs"]
+mod idioma;
 mod autoactualizacion;
 mod limpieza;
 mod procesos;
@@ -38,6 +42,7 @@ const NOMBRE_SERVICIO: &str = "WinGestor";
 pub static BLOQUEO_WINGET: Mutex<()> = Mutex::const_new(());
 
 fn main() -> ExitCode {
+    idioma::fijar(None);
     if std::env::args().any(|a| a == "--consola") {
         registro::activar_consola();
         runtime().block_on(async {
@@ -47,7 +52,11 @@ fn main() -> ExitCode {
                 let _ = tokio::signal::ctrl_c().await;
                 ctrl_c.cancel();
             });
-            registro::escribir(&format!("Servicio {VERSION} en consola (winget: {})", winget::descripcion()));
+            registro::escribir(&tf!(
+                "Servicio {VERSION} en consola (winget: {})",
+                "Service {VERSION} in console mode (winget: {})",
+                winget::descripcion()
+            ));
             tuberia::ejecutar(cancelar).await;
         });
         return ExitCode::SUCCESS;
@@ -79,12 +88,12 @@ fn servicio(_argumentos: Vec<OsString>) {
     let al_detener = cancelar.clone();
     let estado = match service_control_handler::register(NOMBRE_SERVICIO, move |control| match control {
         ServiceControl::Stop => {
-            let _ = MOTIVO.set("detenido");
+            let _ = MOTIVO.set(t!("detenido", "stopped"));
             al_detener.cancel();
             ServiceControlHandlerResult::NoError
         }
         ServiceControl::Shutdown => {
-            let _ = MOTIVO.set("detenido al apagar el equipo");
+            let _ = MOTIVO.set(t!("detenido al apagar el equipo", "stopped at system shutdown"));
             al_detener.cancel();
             ServiceControlHandlerResult::NoError
         }
@@ -93,7 +102,7 @@ fn servicio(_argumentos: Vec<OsString>) {
     }) {
         Ok(estado) => estado,
         Err(e) => {
-            registro::escribir(&format!("No se pudo registrar el servicio: {e}"));
+            registro::escribir(&tf!("No se pudo registrar el servicio: {e}", "Could not register the service: {e}"));
             return;
         }
     };
@@ -107,7 +116,7 @@ fn servicio(_argumentos: Vec<OsString>) {
         let _ = tokio::time::timeout(Duration::from_secs(10), tarea).await;
     });
     entorno.shutdown_timeout(Duration::from_secs(2));
-    registro::escribir(&format!("Servicio {}", MOTIVO.get().copied().unwrap_or("detenido")));
+    registro::escribir(&tf!("Servicio {}", "Service {}", MOTIVO.get().copied().unwrap_or(t!("detenido", "stopped"))));
     informar(&estado, ServiceState::Stopped, Duration::ZERO);
 }
 
@@ -129,10 +138,14 @@ fn informar(estado: &ServiceStatusHandle, situacion: ServiceState, espera: Durat
 }
 
 async fn trabajar(cancelar: CancellationToken) {
-    registro::escribir(&format!("Servicio {VERSION} iniciado (winget: {})", winget::descripcion()));
+    registro::escribir(&tf!(
+        "Servicio {VERSION} iniciado (winget: {})",
+        "Service {VERSION} started (winget: {})",
+        winget::descripcion()
+    ));
     if winget::buscar().is_some() {
         let version = winget::version(&cancelar).await;
-        registro::escribir(&format!("winget {version} como {}", sistema::usuario_actual()));
+        registro::escribir(&tf!("winget {version} como {}", "winget {version} as {}", sistema::usuario_actual()));
     }
     limpieza::ejecutar();
     tokio::spawn(autoactualizacion::ejecutar(cancelar.clone()));

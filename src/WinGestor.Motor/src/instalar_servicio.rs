@@ -19,15 +19,32 @@ pub fn ejecutar() -> i32 {
     match instalar() {
         Ok(()) => {
             canal::avisar(
-                "Servicio de WinGestor instalado",
-                "Los programas de todo el equipo se actualizarán solos, sin avisos de UAC.",
+                t!(
+                    "Servicio de WinGestor instalado",
+                    "WinGestor service installed"
+                ),
+                t!(
+                    "Los programas de todo el equipo se actualizarán solos, sin avisos de UAC.",
+                    "Programs installed for all users will update automatically, without UAC \
+                     prompts."
+                ),
                 false,
             );
             0
         }
         Err(e) => {
-            registro::escribir(&format!("No se ha instalado el servicio: {e}"));
-            canal::avisar("No se ha instalado el servicio", &e, true);
+            registro::escribir(&tf!(
+                "No se ha instalado el servicio: {e}",
+                "The service was not installed: {e}"
+            ));
+            canal::avisar(
+                t!(
+                    "No se ha instalado el servicio",
+                    "The service was not installed"
+                ),
+                &e,
+                true,
+            );
             1
         }
     }
@@ -43,11 +60,18 @@ fn huella_de(datos: &[u8]) -> String {
 fn instalar() -> Result<(), String> {
     let msi = util::carpeta_programa().join("WinGestor.Servicio.msi");
     if !msi.is_file() {
-        return Err("no se encuentra el instalador del servicio junto a WinGestor".into());
+        return Err(t!(
+            "no se encuentra el instalador del servicio junto a WinGestor",
+            "the service installer was not found next to WinGestor"
+        )
+        .into());
     }
-    let esperada = HUELLA.filter(|h| h.len() == 64).ok_or(
-        "este WinGestor no lleva la huella del instalador del servicio (compilación de desarrollo)",
-    )?;
+    let esperada = HUELLA.filter(|h| h.len() == 64).ok_or(t!(
+        "este WinGestor no lleva la huella del instalador del servicio (compilación de \
+             desarrollo)",
+        "this copy of WinGestor does not include the service installer's hash (development \
+             build)"
+    ))?;
 
     // El MSI está en la carpeta del usuario, que cualquier programa suyo puede modificar, y el aviso de UAC solo dice
     // "Instalador de Windows". Por eso: se abre impidiendo que nadie lo cambie o lo sustituya, se comprueba su huella
@@ -56,36 +80,63 @@ fn instalar() -> Result<(), String> {
         .read(true)
         .share_mode(FILE_SHARE_READ)
         .open(&msi)
-        .map_err(|e| format!("no se pudo abrir el instalador del servicio: {e}"))?;
+        .map_err(|e| {
+            tf!(
+                "no se pudo abrir el instalador del servicio: {e}",
+                "could not open the service installer: {e}"
+            )
+        })?;
     let mut datos = Vec::new();
-    abierto
-        .read_to_end(&mut datos)
-        .map_err(|e| format!("no se pudo leer el instalador del servicio: {e}"))?;
+    abierto.read_to_end(&mut datos).map_err(|e| {
+        tf!(
+            "no se pudo leer el instalador del servicio: {e}",
+            "could not read the service installer: {e}"
+        )
+    })?;
     let huella = huella_de(&datos);
     drop(datos);
     if !huella.eq_ignore_ascii_case(esperada) {
-        registro::escribir(&format!(
-            "Instalación del servicio rechazada: la huella del MSI no coincide ({huella})"
+        registro::escribir(&tf!(
+            "Instalación del servicio rechazada: la huella del MSI no coincide ({huella})",
+            "Service installation rejected: the MSI hash does not match ({huella})"
         ));
-        return Err("el instalador del servicio ha sido modificado; reinstala WinGestor".into());
+        return Err(t!(
+            "el instalador del servicio ha sido modificado; reinstala WinGestor",
+            "the service installer has been modified; reinstall WinGestor"
+        )
+        .into());
     }
 
     let msiexec = util::variable("SystemRoot")
-        .ok_or("no se encuentra la carpeta de Windows")?
+        .ok_or(t!(
+            "no se encuentra la carpeta de Windows",
+            "the Windows folder was not found"
+        ))?
         .join(r"System32\msiexec.exe");
     let proceso =
         elevado(&msiexec, &format!("/i \"{}\" /qn", msi.display())).map_err(|e| match e {
-            ERROR_CANCELLED => "no se aceptó el aviso de permisos de Windows".to_owned(),
-            e => format!("no se pudo lanzar msiexec (error {e})"),
+            ERROR_CANCELLED => t!(
+                "no se aceptó el aviso de permisos de Windows",
+                "the Windows permission prompt was declined"
+            )
+            .to_owned(),
+            e => tf!(
+                "no se pudo lanzar msiexec (error {e})",
+                "could not start msiexec (error {e})"
+            ),
         })?;
     let codigo = proceso.esperar();
     drop(abierto);
-    registro::escribir(&format!(
-        "Instalación del servicio: msiexec terminó con el código {codigo}"
+    registro::escribir(&tf!(
+        "Instalación del servicio: msiexec terminó con el código {codigo}",
+        "Service installation: msiexec exited with code {codigo}"
     ));
     match codigo {
         0 | 3010 => Ok(()),
-        c => Err(format!("msiexec terminó con el código {c}")),
+        c => Err(tf!(
+            "msiexec terminó con el código {c}",
+            "msiexec exited with code {c}"
+        )),
     }
 }
 

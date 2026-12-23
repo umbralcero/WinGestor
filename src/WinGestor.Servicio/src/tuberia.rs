@@ -58,8 +58,14 @@ pub async fn ejecutar(cancelar: CancellationToken) {
             Err(e) => {
                 // Con la primera instancia, un error aquí significa que otro programa ya había creado una tubería
                 // con este nombre: no se comparte con él.
-                let aviso = if primera { " (¿la ha creado otro programa?)" } else { "" };
-                registro::escribir(&format!("No se pudo crear la tubería{aviso}: {e}"));
+                let aviso = if primera { t!(
+                    " (¿la ha creado otro programa?)",
+                    " (did another program create it?)"
+                ) } else { "" };
+                registro::escribir(&tf!(
+                    "No se pudo crear la tubería{aviso}: {e}",
+                    "Could not create the pipe{aviso}: {e}"
+                ));
                 esperar(Duration::from_secs(10), &cancelar).await;
                 continue;
             }
@@ -179,30 +185,36 @@ async fn responder(linea: &str, usuario: &str, cancelar: &CancellationToken) -> 
 async fn actualizar(id: &str, usuario: &str, cancelar: &CancellationToken) -> Respuesta {
     let _cerrojo = tokio::select! {
         cerrojo = BLOQUEO_WINGET.lock() => cerrojo,
-        _ = cancelar.cancelled() => return Respuesta::fallo("el servicio se está deteniendo"),
+        _ = cancelar.cancelled() => return Respuesta::fallo(t!(
+            "el servicio se está deteniendo",
+            "the service is stopping"
+        )),
     };
 
     match winget::esta_instalado(id, cancelar).await {
         Ok(true) => {}
         Ok(false) => {
-            registro::escribir(&format!("Rechazado {id} (pedido por {usuario}): no está instalado"));
+            registro::escribir(&tf!(
+                "Rechazado {id} (pedido por {usuario}): no está instalado",
+                "Rejected {id} (requested by {usuario}): not installed"
+            ));
             return Respuesta::fallo(ERROR_NO_INSTALADO);
         }
         Err(e) => {
-            registro::escribir(&format!("Fallo al actualizar {id}: {e}"));
+            registro::escribir(&tf!("Fallo al actualizar {id}: {e}", "Failed to update {id}: {e}"));
             return Respuesta::fallo(e);
         }
     }
 
     punto_restauracion::crear_si_toca(cancelar).await; // Como mucho uno al día.
-    registro::escribir(&format!("Actualizando {id} (pedido por {usuario})"));
+    registro::escribir(&tf!("Actualizando {id} (pedido por {usuario})", "Updating {id} (requested by {usuario})"));
     match winget::actualizar(id, cancelar).await {
         Ok(()) => {
-            registro::escribir(&format!("Actualizado {id}"));
+            registro::escribir(&tf!("Actualizado {id}", "Updated {id}"));
             Respuesta::bien()
         }
         Err(e) => {
-            registro::escribir(&format!("Fallo al actualizar {id}: {e}"));
+            registro::escribir(&tf!("Fallo al actualizar {id}: {e}", "Failed to update {id}: {e}"));
             Respuesta::fallo(e)
         }
     }

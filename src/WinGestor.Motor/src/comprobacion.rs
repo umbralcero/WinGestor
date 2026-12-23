@@ -182,15 +182,18 @@ impl Comprobacion {
         // falta seguir en marcha: el icono vuelve a lanzarla cuando acabes.
         if let Some(motivo) = ocupado::motivo() {
             if self.en_espera.is_none() {
-                registro::escribir(&format!("En espera: {motivo}"));
+                registro::escribir(&tf!("En espera: {motivo}", "Waiting: {motivo}"));
             }
             self.en_espera = Some(motivo);
-            self.mostrar(&format!("En espera mientras {motivo}"));
+            self.mostrar(&tf!(
+                "En espera mientras {motivo}",
+                "Waiting while {motivo}"
+            ));
             self.guardar();
             return;
         }
         if self.en_espera.take().is_some() {
-            registro::escribir("Fin de la espera: se sigue");
+            registro::escribir(t!("Fin de la espera: se sigue", "Done waiting: resuming"));
         }
         self.trabajar(|c| {
             if ahora() >= c.siguiente_completa {
@@ -211,17 +214,23 @@ impl Comprobacion {
         let resultado = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| trabajo(self)));
         TRABAJANDO.store(false, Ordering::SeqCst);
         if resultado.is_err() {
-            self.mostrar("Error inesperado (detalles en el registro)");
+            self.mostrar(t!(
+                "Error inesperado (detalles en el registro)",
+                "Unexpected error (details in the log)"
+            ));
         }
         self.guardar();
     }
 
     fn completa(&mut self) {
-        self.mostrar("Buscando actualizaciones…");
+        self.mostrar(t!("Buscando actualizaciones…", "Checking for updates…"));
         // Si estás actualizando desde la ventana principal, se reintenta en 5 minutos.
         let Some(bloqueo) = Bloqueo::intentar() else {
             self.siguiente_completa = ahora() + 5 * 60;
-            let texto = "La ventana principal está actualizando; se reintentará en 5 minutos";
+            let texto = t!(
+                "La ventana principal está actualizando; se reintentará en 5 minutos",
+                "The main window is updating; will retry in 5 minutes"
+            );
             self.mostrar(texto);
             self.estado.estado = Some(texto.to_owned());
             return;
@@ -229,7 +238,7 @@ impl Comprobacion {
 
         let carga = catalogo::cargar_todo();
         for e in &carga.errores {
-            registro::escribir(&format!("Error al cargar {e}"));
+            registro::escribir(&tf!("Error al cargar {e}", "Error loading {e}"));
         }
         // Fuentes que no han cargado (p. ej. sin red al volver de la suspensión): sus pendientes se conservan.
         let fuentes_fallidas: HashSet<String> = carga
@@ -242,7 +251,10 @@ impl Comprobacion {
         // La IA (si está configurada) revisa las actualizaciones en segundo plano, sin avisar. Lo que no le dé tiempo
         // a revisar queda para la siguiente comprobación.
         if self.ajustes.ai.provider != Proveedor::None {
-            self.mostrar("La IA está revisando las actualizaciones…");
+            self.mostrar(t!(
+                "La IA está revisando las actualizaciones…",
+                "The AI is reviewing the updates…"
+            ));
             let responde = ia::revisar(
                 &mut paquetes,
                 &self.ajustes.ai,
@@ -252,7 +264,10 @@ impl Comprobacion {
             // Si la IA no responde (sesión caducada, sin red…), no se deja todo parado: reglas de siempre.
             self.ajustes.ai.responde = responde;
             if !responde {
-                registro::escribir("La IA no responde: esta vez se aplican las reglas de siempre");
+                registro::escribir(t!(
+                    "La IA no responde: esta vez se aplican las reglas de siempre",
+                    "The AI is not responding: the usual rules apply this time"
+                ));
             }
         } else {
             ia::aplicar_guardados(&mut paquetes);
@@ -264,8 +279,9 @@ impl Comprobacion {
             .cloned()
             .collect();
         for p in solas.iter().filter(|p| self.ajustes.aprobada_por_ia(p)) {
-            registro::escribir(&format!(
+            registro::escribir(&tf!(
                 "La IA aprueba {} {} → {}: {}",
+                "The AI approves {} {} → {}: {}",
                 p.nombre,
                 p.version.as_deref().unwrap_or_default(),
                 p.destino().unwrap_or_default(),
@@ -305,7 +321,7 @@ impl Comprobacion {
         let fallos = if aplicar.is_empty() {
             Vec::new()
         } else {
-            catalogo::actualizar(&mut aplicar, None, SIN_AYUDANTE, &|t| canal::estado(t))
+            catalogo::actualizar(&mut aplicar, None, sin_ayudante(), &|t| canal::estado(t))
         };
         drop(bloqueo);
 
@@ -319,9 +335,11 @@ impl Comprobacion {
             } else {
                 intervalo.min(5 * 60)
             };
-        registro::escribir(&format!(
-            "Comprobación: {} aplicadas ahora, {} fallos, {} esperando a que se cierre el programa, {} para revisar. \
-             Siguiente: {}",
+        registro::escribir(&tf!(
+            "Comprobación: {} aplicadas ahora, {} fallos, {} esperando a que se cierre el \
+             programa, {} para revisar. Siguiente: {}",
+            "Check: {} applied now, {} failures, {} waiting for the program to close, {} to \
+             review. Next: {}",
             aplicar.len(),
             fallos.len(),
             self.pendientes.len(),
@@ -342,18 +360,22 @@ impl Comprobacion {
                 .anotar_aviso(&format!("admin|{}", claves.join(",")))
             {
                 let nombres: Vec<&str> = de_admin.iter().map(|p| p.nombre.as_str()).collect();
-                registro::escribir(&format!(
+                registro::escribir(&tf!(
                     "Para abrir WinGestor (necesitan administrador): {}",
+                    "Waiting for WinGestor to be opened (administrator needed): {}",
                     nombres.join(", ")
                 ));
                 canal::avisar(
-                    &format!(
+                    &tf!(
                         "{} programa(s) se actualizarán al abrir WinGestor",
+                        "{} program(s) will be updated when you open WinGestor",
                         de_admin.len()
                     ),
-                    &format!(
-                        "{}. Están instalados para todo el equipo y necesitan permiso de administrador. Pulsa aquí \
-                         para abrirlo.",
+                    &tf!(
+                        "{}. Están instalados para todo el equipo y necesitan permiso de \
+                         administrador. Pulsa aquí para abrirlo.",
+                        "{}. They are installed for all users and need administrator permission. \
+                         Click here to open it.",
                         nombres
                             .iter()
                             .take(5)
@@ -384,7 +406,7 @@ impl Comprobacion {
             nuevos.insert(clave, pendiente);
         }
         for (clave, viejo) in std::mem::take(&mut self.pendientes) {
-            if fuentes_fallidas.contains(&viejo.paquete.fuente().nombre().to_lowercase()) {
+            if fuentes_fallidas.contains(&viejo.paquete.fuente().rotulo().to_lowercase()) {
                 nuevos.entry(clave).or_insert(viejo);
             }
         }
@@ -474,8 +496,9 @@ impl Comprobacion {
                 .map(|a| paquetes[a.indice].nombre.as_str())
                 .collect();
             let minutos = espera.as_secs() / 60;
-            registro::escribir(&format!(
+            registro::escribir(&tf!(
                 "Pospuesto {}:{:02}: {}",
+                "Postponed {}:{:02}: {}",
                 minutos / 60,
                 minutos % 60,
                 nombres.join(", ")
@@ -487,9 +510,14 @@ impl Comprobacion {
 
         // Reiniciar ahora: cerrar como con la X (y terminar las que se quedan junto al reloj), actualizar y reabrir.
         let descripciones: Vec<String> = reiniciar.iter().map(|a| a.descripcion()).collect();
-        self.mostrar(&format!("Cerrando {}…", descripciones.join(", ")));
-        registro::escribir(&format!(
+        self.mostrar(&tf!(
+            "Cerrando {}…",
+            "Closing {}…",
+            descripciones.join(", ")
+        ));
+        registro::escribir(&tf!(
             "Reiniciar para actualizar: {}",
+            "Restart to update: {}",
             descripciones.join(", ")
         ));
         let siguen = abiertos::cerrar_para_actualizar(&reiniciar, Duration::from_secs(20));
@@ -507,14 +535,20 @@ impl Comprobacion {
                     reabrir_hasta: ahora() + 30 * 60,
                 },
             );
-            registro::escribir(&format!(
-                "{} no se ha cerrado (sigue con una ventana abierta): se volverá a preguntar en 1 hora",
+            registro::escribir(&tf!(
+                "{} no se ha cerrado (sigue con una ventana abierta): se volverá a preguntar en 1 \
+                 hora",
+                "{} did not close (it still has a window open): will ask again in 1 hour",
                 p.nombre
             ));
             canal::avisar(
-                &format!("{} no se ha cerrado", p.nombre),
-                "Sigue abierto (quizá cancelaste su aviso al cerrar). Se actualizará cuando lo cierres tú, o se volverá \
-                 a preguntar en 1 hora.",
+                &tf!("{} no se ha cerrado", "{} did not close", p.nombre),
+                t!(
+                    "Sigue abierto (quizá cancelaste su aviso al cerrar). Se actualizará cuando \
+                     lo cierres tú, o se volverá a preguntar en 1 hora.",
+                    "It is still open (perhaps you canceled its prompt when closing). It will be \
+                     updated when you close it, or you will be asked again in 1 hour."
+                ),
                 false,
             );
         }
@@ -556,8 +590,11 @@ impl Comprobacion {
             self.pendientes
                 .entry(p.clave())
                 .or_insert_with(|| Pendiente::nuevo(p.clone(), ahora()));
-            registro::escribir(&format!(
-                "{} no se ha podido actualizar porque {} usan sus archivos: se pregunta si cerrarlos",
+            registro::escribir(&tf!(
+                "{} no se ha podido actualizar porque {} usan sus archivos: se pregunta si \
+                 cerrarlos",
+                "{} could not be updated because {} are using its files: asking whether to close \
+                 them",
                 p.nombre,
                 a.vinculados.join(", ")
             ));
@@ -567,7 +604,7 @@ impl Comprobacion {
     fn actualizar_ya(&mut self, mut paquetes: Vec<Paquete>, reabrir: Vec<String>) {
         let bloqueo = Bloqueo::esperar();
         let mut fallos =
-            catalogo::actualizar(&mut paquetes, None, SIN_AYUDANTE, &|t| canal::estado(t));
+            catalogo::actualizar(&mut paquetes, None, sin_ayudante(), &|t| canal::estado(t));
         drop(bloqueo);
         for p in &paquetes {
             self.pendientes.remove(&p.clave());
@@ -592,11 +629,21 @@ impl Comprobacion {
         let Some(nueva) = self.app_nueva.clone() else {
             if manual {
                 canal::avisar(
-                    "WinGestor está al día",
+                    t!("WinGestor está al día", "WinGestor is up to date"),
                     &if app::repositorio().is_none() {
-                        "Este WinGestor no tiene configurado un repositorio de GitHub para buscar versiones.".to_owned()
+                        t!(
+                            "Este WinGestor no tiene configurado un repositorio de GitHub para \
+                             buscar versiones.",
+                            "This copy of WinGestor has no GitHub repository configured to check \
+                             for versions."
+                        )
+                        .to_owned()
                     } else {
-                        format!("Tienes la última versión ({}).", util::VERSION)
+                        tf!(
+                            "Tienes la última versión ({}).",
+                            "You have the latest version ({}).",
+                            util::VERSION
+                        )
                     },
                     false,
                 );
@@ -607,11 +654,23 @@ impl Comprobacion {
         if !self.ajustes.auto_update_app || ventana_abierta {
             if self.estado.anotar_aviso(&format!("app|{}", nueva.version)) || manual {
                 canal::avisar(
-                    &format!("WinGestor {} disponible", nueva.version),
+                    &tf!(
+                        "WinGestor {} disponible",
+                        "WinGestor {} available",
+                        nueva.version
+                    ),
                     if ventana_abierta && self.ajustes.auto_update_app {
-                        "Se instalará cuando cierres la ventana de WinGestor (o pulsa «Actualizar» en ella)."
+                        t!(
+                            "Se instalará cuando cierres la ventana de WinGestor (o pulsa \
+                             «Actualizar» en ella).",
+                            "It will be installed when you close the WinGestor window (or click \
+                             “Update WinGestor” in it)."
+                        )
                     } else {
-                        "Instálalo desde el menú de este icono."
+                        t!(
+                            "Instálalo desde el menú de este icono.",
+                            "Install it from this icon's menu."
+                        )
                     },
                     false,
                 );
@@ -633,8 +692,12 @@ impl Comprobacion {
         match self.app_nueva.clone() {
             Some(v) => self.instalar_app(&v),
             None => canal::avisar(
-                "WinGestor está al día",
-                &format!("Tienes la última versión ({}).", util::VERSION),
+                t!("WinGestor está al día", "WinGestor is up to date"),
+                &tf!(
+                    "Tienes la última versión ({}).",
+                    "You have the latest version ({}).",
+                    util::VERSION
+                ),
                 false,
             ),
         }
@@ -648,8 +711,15 @@ impl Comprobacion {
             return;
         };
         canal::avisar(
-            &format!("Actualizando WinGestor a {}", v.version),
-            "El icono desaparecerá un momento mientras se instala.",
+            &tf!(
+                "Actualizando WinGestor a {}",
+                "Updating WinGestor to {}",
+                v.version
+            ),
+            t!(
+                "El icono desaparecerá un momento mientras se instala.",
+                "The icon will disappear for a moment while it installs."
+            ),
             false,
         );
         match app::instalar(v, false, &|t| canal::estado(t)) {
@@ -658,8 +728,18 @@ impl Comprobacion {
                 std::mem::forget(bloqueo);
             }
             Err(e) => {
-                registro::escribir(&format!("No se pudo actualizar WinGestor: {e}"));
-                canal::avisar("No se pudo actualizar WinGestor", &e, true);
+                registro::escribir(&tf!(
+                    "No se pudo actualizar WinGestor: {e}",
+                    "Could not update WinGestor: {e}"
+                ));
+                canal::avisar(
+                    t!(
+                        "No se pudo actualizar WinGestor",
+                        "Could not update WinGestor"
+                    ),
+                    &e,
+                    true,
+                );
             }
         }
     }
@@ -679,9 +759,10 @@ impl Comprobacion {
         let bien: Vec<&Paquete> = intentados.iter().filter(|p| !falla(p)).collect();
         for p in &bien {
             self.fallidos.remove(&p.clave());
-            registro::escribir(&format!(
+            registro::escribir(&tf!(
                 "Actualizado {} {} {} → {}",
-                p.fuente().nombre(),
+                "Updated {} {} {} → {}",
+                p.fuente().rotulo(),
                 p.nombre,
                 p.version.as_deref().unwrap_or_default(),
                 p.destino().unwrap_or_default()
@@ -695,7 +776,7 @@ impl Comprobacion {
         }
         guardar_fallidos(&self.fallidos);
         for f in fallos {
-            registro::escribir(&format!("Fallo: {f}"));
+            registro::escribir(&tf!("Fallo: {f}", "Failed: {f}"));
         }
         if !bien.is_empty() {
             let mut nombres = bien
@@ -705,11 +786,15 @@ impl Comprobacion {
                 .collect::<Vec<_>>()
                 .join(", ");
             if bien.len() > 6 {
-                nombres.push_str(&format!(" y {} más", bien.len() - 6));
+                nombres.push_str(&tf!(" y {} más", " and {} more", bien.len() - 6));
             }
             let s = if bien.len() > 1 { "s" } else { "" };
             canal::avisar(
-                &format!("Actualizado{s} {} elemento{s}", bien.len()),
+                &tf!(
+                    "Actualizado{s} {} elemento{s}",
+                    "Updated {} item{s}",
+                    bien.len()
+                ),
                 &nombres,
                 false,
             );
@@ -726,8 +811,11 @@ impl Comprobacion {
                 .collect::<Vec<_>>()
                 .join("\n");
             canal::avisar(
-                "Algunas actualizaciones han fallado",
-                &format!("{lista}\n(detalles en el registro)"),
+                t!("Algunas actualizaciones han fallado", "Some updates failed"),
+                &tf!(
+                    "{lista}\n(detalles en el registro)",
+                    "{lista}\n(details in the log)"
+                ),
                 true,
             );
         }
@@ -755,8 +843,16 @@ impl Comprobacion {
             .map(|p| format!("{} {}", p.nombre, p.destino().unwrap_or_default()))
             .collect();
         canal::avisar(
-            &format!("{} actualización(es) para revisar", revisar.len()),
-            &format!("{}. Pulsa aquí para abrir WinGestor.", lista.join(", ")),
+            &tf!(
+                "{} actualización(es) para revisar",
+                "{} update(s) to review",
+                revisar.len()
+            ),
+            &tf!(
+                "{}. Pulsa aquí para abrir WinGestor.",
+                "{}. Click here to open WinGestor.",
+                lista.join(", ")
+            ),
             false,
         );
     }
@@ -769,10 +865,11 @@ impl Comprobacion {
     /// Estado tras terminar un trabajo: se muestra y se guarda para el icono.
     fn en_reposo(&mut self) {
         let texto = if self.pendientes.is_empty() {
-            "Todo al día".to_owned()
+            t!("Todo al día", "Everything is up to date").to_owned()
         } else {
-            format!(
+            tf!(
                 "{} programa(s) abierto(s) esperando para actualizarse",
+                "{} open program(s) waiting to be updated",
                 self.pendientes.len()
             )
         };
@@ -789,7 +886,12 @@ impl Comprobacion {
 
 /// Lo que se dice de los programas de todo el equipo cuando no hay servicio (no debería llegar a usarse: se apartan
 /// antes).
-const SIN_AYUDANTE: &str = "se actualizará al abrir WinGestor";
+fn sin_ayudante() -> &'static str {
+    t!(
+        "se actualizará al abrir WinGestor",
+        "it will be updated when you open WinGestor"
+    )
+}
 
 fn necesita_admin(p: &Paquete) -> bool {
     p.fuente() == Fuente::Winget && p.equipo != Some(false) && p.dato.as_deref() == Some("winget")

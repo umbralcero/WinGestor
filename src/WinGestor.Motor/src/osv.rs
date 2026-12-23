@@ -67,9 +67,13 @@ fn consultar(consultas: Vec<Value>) -> Result<Vec<Vec<String>>, String> {
             .map_err(|e| e.to_string())?;
         let resultados = respuesta["results"]
             .as_array()
-            .ok_or("respuesta vacía de OSV")?;
+            .ok_or(t!("respuesta vacía de OSV", "empty response from OSV"))?;
         if resultados.len() != bloque.len() {
-            return Err("respuesta incompleta de OSV".to_owned());
+            return Err(t!(
+                "respuesta incompleta de OSV",
+                "incomplete response from OSV"
+            )
+            .to_owned());
         }
         todas.extend(resultados.iter().map(|r| {
             r["vulns"]

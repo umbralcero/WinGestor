@@ -101,7 +101,11 @@ impl Sesion {
                 EstadoAyudante::Listo(a) => return Ok(Arc::clone(a)),
                 EstadoAyudante::Falta(motivo) => return Err(motivo.clone()),
                 EstadoAyudante::SinLanzar => {
-                    return Err("el ayudante de administrador no se ha iniciado".to_owned());
+                    return Err(t!(
+                        "el ayudante de administrador no se ha iniciado",
+                        "the administrator helper has not started"
+                    )
+                    .to_owned());
                 }
                 EstadoAyudante::Lanzando => {}
             }
@@ -122,10 +126,13 @@ impl Sesion {
         indices
             .iter()
             .map(|&i| {
-                paquetes
-                    .get(i)
-                    .map(|p| (i, p.clone()))
-                    .ok_or_else(|| "la lista ha cambiado: vuelve a buscar".to_owned())
+                paquetes.get(i).map(|p| (i, p.clone())).ok_or_else(|| {
+                    t!(
+                        "la lista ha cambiado: vuelve a buscar",
+                        "the list has changed: reload it"
+                    )
+                    .to_owned()
+                })
             })
             .collect()
     }
@@ -158,7 +165,7 @@ fn para_la_ventana(paquetes: &[Paquete], con_anteriores: bool) -> Value {
                 .flatten()
                 .map(|a| AnteriorVentana {
                     fecha: util::leer_iso(&a.date)
-                        .map(|f| util::fecha_hora(f).replacen(' ', " a las ", 1))
+                        .map(|f| util::fecha_hora(f).replacen(' ', t!(" a las ", " at "), 1))
                         .unwrap_or_default(),
                     version: a.previous,
                 }),
@@ -177,7 +184,10 @@ pub fn servir(nombre: &str) -> i32 {
         return 3;
     };
     if !tuberia.servidor_es("WinGestor.exe") {
-        registro::escribir("La tubería de la ventana no la atiende WinGestor.exe: no se usa");
+        registro::escribir(t!(
+            "La tubería de la ventana no la atiende WinGestor.exe: no se usa",
+            "The window's pipe is not served by WinGestor.exe: not used"
+        ));
         return 4;
     }
     let sesion = Arc::new(Sesion {
@@ -233,9 +243,18 @@ fn atender(sesion: &Arc<Sesion>, orden: &Value) {
             e["N"] = n.clone();
             sesion.enviar(&e);
         })),
-        _ => Err(format!("orden desconocida: {nombre}")),
+        _ => Err(tf!(
+            "orden desconocida: {nombre}",
+            "unknown command: {nombre}"
+        )),
     }))
-    .unwrap_or_else(|_| Err("error inesperado en el motor de WinGestor".to_owned()));
+    .unwrap_or_else(|_| {
+        Err(t!(
+            "error inesperado en el motor de WinGestor",
+            "unexpected error in the WinGestor engine"
+        )
+        .to_owned())
+    });
     let mut fin = match resultado {
         Ok(Value::Object(datos)) => Value::Object(datos),
         Ok(_) => json!({}),
@@ -261,7 +280,7 @@ fn indice(orden: &Value) -> Result<usize, String> {
     orden["Indice"]
         .as_u64()
         .map(|i| i as usize)
-        .ok_or_else(|| "falta el paquete".to_owned())
+        .ok_or_else(|| t!("falta el paquete", "the package is missing").to_owned())
 }
 
 /// Todos los paquetes instalados, mostrando cada fuente en cuanto termina.
@@ -276,7 +295,7 @@ fn cargar(sesion: &Arc<Sesion>, n: &Value) -> Result<Value, String> {
             "N": n,
             "Tipo": "lista",
             "Paquetes": para_la_ventana(&paquetes, false),
-            "Faltan": faltan.iter().map(|f| f.nombre()).collect::<Vec<_>>(),
+            "Faltan": faltan.iter().map(|f| f.rotulo()).collect::<Vec<_>>(),
         }));
     });
     let mut paquetes = carga.paquetes;
@@ -430,7 +449,10 @@ fn actualizar(
 
     // Si la comprobación en segundo plano está actualizando, se espera a que termine.
     let bloqueo = Bloqueo::intentar().unwrap_or_else(|| {
-        progreso("El agente en segundo plano está actualizando; se continuará en cuanto termine…");
+        progreso(t!(
+            "El agente en segundo plano está actualizando; se continuará en cuanto termine…",
+            "The background agent is updating; this will continue as soon as it finishes…"
+        ));
         Bloqueo::esperar()
     });
     let hay_de_equipo = objetivos
@@ -442,7 +464,14 @@ fn actualizar(
             Err(m) => (None, m),
         }
     } else {
-        (None, "no hay permisos de administrador".to_owned())
+        (
+            None,
+            t!(
+                "no hay permisos de administrador",
+                "there are no administrator permissions"
+            )
+            .to_owned(),
+        )
     };
     let mut fallos = catalogo::actualizar(
         &mut objetivos,
@@ -465,23 +494,32 @@ fn volver_a_la_anterior(sesion: &Arc<Sesion>, orden: &Value) -> Result<Value, St
     let (_, p) = sesion
         .elegir(&[indice(orden)?])?
         .pop()
-        .ok_or("falta el paquete")?;
-    let anterior = versiones::anterior(&p).ok_or("ya no hay una versión anterior guardada")?;
+        .ok_or(t!("falta el paquete", "the package is missing"))?;
+    let anterior = versiones::anterior(&p).ok_or(t!(
+        "ya no hay una versión anterior guardada",
+        "there is no longer a previous version saved"
+    ))?;
     let id = p.id.clone().unwrap_or_default();
     let origen = p.dato.clone().unwrap_or_default();
     let de_equipo = p.equipo != Some(false) && origen == "winget";
     if de_equipo {
         sesion
             .ayudante(true)
-            .map_err(|m| format!("necesita permisos de administrador y {m}"))?
+            .map_err(|m| {
+                tf!(
+                    "necesita permisos de administrador y {m}",
+                    "administrator permission is needed and {m}"
+                )
+            })?
             .instalar_version(&id, &origen, &anterior.previous)?;
     } else {
         winget::instalar_version(&id, &origen, &anterior.previous)?;
     }
     versiones::olvidar(&id);
     versiones::retener(&id, &anterior.updated);
-    registro::escribir(&format!(
+    registro::escribir(&tf!(
         "Vuelta atrás: {} {} → {}",
+        "Rolled back: {} {} → {}",
         p.nombre,
         p.version.as_deref().unwrap_or_default(),
         anterior.previous
@@ -493,14 +531,19 @@ fn desinstalar(sesion: &Arc<Sesion>, orden: &Value) -> Result<Value, String> {
     let (_, p) = sesion
         .elegir(&[indice(orden)?])?
         .pop()
-        .ok_or("falta el paquete")?;
+        .ok_or(t!("falta el paquete", "the package is missing"))?;
     if !p.desinstalable {
-        return Err("no se puede desinstalar desde WinGestor".to_owned());
+        return Err(t!(
+            "no se puede desinstalar desde WinGestor",
+            "it cannot be uninstalled from WinGestor"
+        )
+        .to_owned());
     }
     match catalogo::desinstalar(&p) {
         Ok(()) => {
-            registro::escribir(&format!(
+            registro::escribir(&tf!(
                 "Desinstalado desde la ventana: {} {}",
+                "Uninstalled from the window: {} {}",
                 p.nombre,
                 p.version.as_deref().unwrap_or_default()
             ));
@@ -514,7 +557,7 @@ fn desinstalar(sesion: &Arc<Sesion>, orden: &Value) -> Result<Value, String> {
 fn buscar(orden: &Value) -> Result<Value, String> {
     let texto = orden["Texto"].as_str().unwrap_or_default().trim();
     if texto.is_empty() || texto.chars().count() > 200 {
-        return Err("escribe qué buscar".to_owned());
+        return Err(t!("escribe qué buscar", "type what to search for").to_owned());
     }
     Ok(json!({"Resultados": winget::buscar(texto)?}))
 }
@@ -523,10 +566,13 @@ fn instalar(orden: &Value) -> Result<Value, String> {
     let id = orden["Id"].as_str().unwrap_or_default();
     let origen = orden["Origen"].as_str().unwrap_or_default();
     if !ayudante::id_valido(id) || !matches!(origen, "winget" | "msstore") {
-        return Err("paquete no válido".to_owned());
+        return Err(t!("paquete no válido", "invalid package").to_owned());
     }
     winget::instalar(id, origen)?;
-    registro::escribir(&format!("Instalado desde la ventana: {id} ({origen})"));
+    registro::escribir(&tf!(
+        "Instalado desde la ventana: {id} ({origen})",
+        "Installed from the window: {id} ({origen})"
+    ));
     Ok(json!({}))
 }
 
@@ -544,7 +590,10 @@ fn app_instalar(sesion: &Arc<Sesion>, progreso: &dyn Fn(&str)) -> Result<Value, 
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
-        .ok_or("no hay ninguna versión nueva")?;
+        .ok_or(t!(
+            "no hay ninguna versión nueva",
+            "there is no new version"
+        ))?;
     app::instalar(&version, true, progreso)?;
     Ok(json!({}))
 }
@@ -552,7 +601,7 @@ fn app_instalar(sesion: &Arc<Sesion>, progreso: &dyn Fn(&str)) -> Result<Value, 
 /// Prueba de conexión con los ajustes del formulario (aún sin guardar).
 fn probar_ia(orden: &Value) -> Result<Value, String> {
     let ajustes: Ia = serde_json::from_value(orden["Ajustes"].clone())
-        .map_err(|e| format!("ajustes no válidos: {e}"))?;
+        .map_err(|e| tf!("ajustes no válidos: {e}", "invalid settings: {e}"))?;
     Ok(json!({"Texto": ia::probar(&ajustes)?}))
 }
 

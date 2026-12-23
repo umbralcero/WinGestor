@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::ajustes::{Ia, Proveedor};
 use crate::procesos::{self, Fallo};
-use crate::util;
+use crate::{idioma, util};
 
 /// Lo que gasta la IA: sesiones, tokens y coste estimado (el que daría la API; con suscripción no se cobra).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -46,9 +46,9 @@ impl Uso {
 impl std::fmt::Display for Uso {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let sesiones = if self.sesiones == 1 {
-            "sesión"
+            t!("sesión", "session")
         } else {
-            "sesiones"
+            t!("sesiones", "sessions")
         };
         write!(
             f,
@@ -57,14 +57,15 @@ impl std::fmt::Display for Uso {
             util::miles(self.tokens())
         )?;
         if self.cache > 0 {
-            write!(f, " ({} de caché)", util::miles(self.cache))?;
+            f.write_str(&tf!(
+                " ({} de caché)",
+                " ({} cached)",
+                util::miles(self.cache)
+            ))?;
         }
         if self.coste > 0.0 {
-            write!(
-                f,
-                ", {} $ estimados",
-                format!("{:.2}", self.coste).replace('.', ",")
-            )?;
+            let coste = idioma::decimales(format!("{:.2}", self.coste));
+            f.write_str(&tf!(", {coste} $ estimados", ", est. ${coste}"))?;
         }
         write!(f, ", {:.0} s", self.segundos)
     }
@@ -94,14 +95,18 @@ impl Modelo {
         let tipo = match ajustes.provider {
             Proveedor::ClaudeCode => Tipo::ClaudeCode,
             Proveedor::Anthropic => Tipo::Anthropic {
-                clave: leer_clave(Proveedor::Anthropic)
-                    .ok_or("falta la clave de API de Anthropic")?,
+                clave: leer_clave(Proveedor::Anthropic).ok_or(t!(
+                    "falta la clave de API de Anthropic",
+                    "the Anthropic API key is missing"
+                ))?,
             },
             Proveedor::OpenAiCompatible => Tipo::Compatible {
                 endpoint: ajustes.endpoint.clone(),
                 clave: leer_clave(Proveedor::OpenAiCompatible),
             },
-            Proveedor::None => return Err("la IA no está configurada".to_owned()),
+            Proveedor::None => {
+                return Err(t!("la IA no está configurada", "the AI is not set up").to_owned());
+            }
         };
         Ok(Self {
             tipo,
@@ -113,8 +118,8 @@ impl Modelo {
     pub fn nombre(&self) -> &'static str {
         match self.tipo {
             Tipo::ClaudeCode => "Claude Code",
-            Tipo::Anthropic { .. } => "API de Anthropic",
-            Tipo::Compatible { .. } => "Compatible con OpenAI",
+            Tipo::Anthropic { .. } => t!("API de Anthropic", "Anthropic API"),
+            Tipo::Compatible { .. } => t!("Compatible con OpenAI", "OpenAI-compatible"),
         }
     }
 
@@ -128,7 +133,7 @@ impl Modelo {
             Tipo::ClaudeCode => self.claude(sistema, texto, "", &[], Duration::from_secs(5 * 60)),
             Tipo::Anthropic { clave } => {
                 let cliente = anthropic::Client::new(clave.as_str())
-                    .map_err(|e| format!("API de Anthropic: {e}"))?;
+                    .map_err(|e| tf!("API de Anthropic: {e}", "Anthropic API: {e}"))?;
                 self.anthropic(&cliente, sistema, texto)
             }
             Tipo::Compatible { endpoint, clave } => {
@@ -177,8 +182,10 @@ impl Modelo {
         carpetas: &[String],
         limite: Duration,
     ) -> Result<String, String> {
-        let exe = claude_exe()
-            .ok_or("no se encuentra Claude Code (claude.exe); instálalo o elige otro proveedor")?;
+        let exe = claude_exe().ok_or(t!(
+            "no se encuentra Claude Code (claude.exe); instálalo o elige otro proveedor",
+            "Claude Code (claude.exe) was not found; install it or choose another provider"
+        ))?;
 
         // --restricted: ignora la configuración del usuario (hooks, plugins…), quita las herramientas que ejecutan
         // código y confina las de archivos a las carpetas de trabajo. Lo que no está permitido se deniega solo.
@@ -260,7 +267,10 @@ impl Modelo {
                 let mut detalle = otra.unwrap_or_else(|| salida.resumen_error());
                 let minusculas = detalle.to_lowercase();
                 if minusculas.contains("authenticate") || minusculas.contains("login") {
-                    detalle.push_str(" (abre un terminal, ejecuta «claude» y escribe /login)");
+                    detalle.push_str(t!(
+                        " (abre un terminal, ejecuta «claude» y escribe /login)",
+                        " (open a terminal, run “claude” and type /login)"
+                    ));
                 }
                 Err(format!("Claude Code: {detalle}"))
             }
@@ -290,10 +300,10 @@ impl Modelo {
         let motor = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map_err(|e| format!("API de Anthropic: {e}"))?;
+            .map_err(|e| tf!("API de Anthropic: {e}", "Anthropic API: {e}"))?;
         let mensaje = motor
             .block_on(cliente.beta().messages().create(parametros).send())
-            .map_err(|e| format!("API de Anthropic: {e}"))?;
+            .map_err(|e| tf!("API de Anthropic: {e}", "Anthropic API: {e}"))?;
 
         self.uso.sesiones += 1;
         self.uso.segundos += inicio.elapsed().as_secs_f64();
@@ -303,11 +313,15 @@ impl Modelo {
             + mensaje.usage.cache_creation_input_tokens.unwrap_or(0);
 
         if matches!(mensaje.stop_reason, Some(BetaStopReason::Refusal)) {
-            return Err("la IA ha rechazado la petición".to_owned());
+            return Err(t!(
+                "la IA ha rechazado la petición",
+                "the AI refused the request"
+            )
+            .to_owned());
         }
         let texto = mensaje.text();
         if texto.is_empty() {
-            return Err("la IA no ha devuelto texto".to_owned());
+            return Err(t!("la IA no ha devuelto texto", "the AI returned no text").to_owned());
         }
         Ok(texto)
     }
@@ -323,7 +337,10 @@ impl Modelo {
     ) -> Result<String, String> {
         let url = format!("{}/chat/completions", endpoint.trim_end_matches('/'));
         if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return Err(format!("dirección no válida: {endpoint}"));
+            return Err(tf!(
+                "dirección no válida: {endpoint}",
+                "invalid address: {endpoint}"
+            ));
         }
         let cuerpo = serde_json::json!({
             "model": self.modelo,
@@ -360,8 +377,12 @@ impl Modelo {
             return Err(format!("{url}: HTTP {estado} {corto}"));
         }
 
-        let json: Value =
-            serde_json::from_str(&texto).map_err(|e| format!("{url}: respuesta no válida: {e}"))?;
+        let json: Value = serde_json::from_str(&texto).map_err(|e| {
+            tf!(
+                "{url}: respuesta no válida: {e}",
+                "{url}: invalid response: {e}"
+            )
+        })?;
         self.uso.sesiones += 1;
         self.uso.segundos += inicio.elapsed().as_secs_f64();
         self.uso.entrada += json["usage"]["prompt_tokens"].as_i64().unwrap_or(0);
@@ -369,7 +390,7 @@ impl Modelo {
         json["choices"][0]["message"]["content"]
             .as_str()
             .map(str::to_owned)
-            .ok_or_else(|| "la IA no ha devuelto texto".to_owned())
+            .ok_or_else(|| t!("la IA no ha devuelto texto", "the AI returned no text").to_owned())
     }
 }
 
@@ -396,7 +417,12 @@ impl CarpetaVacia {
         let base = util::variable("TEMP").unwrap_or_else(std::env::temp_dir);
         let ruta = base.join(format!("WinGestor-ia-{}", util::aleatorio()));
         // create_dir falla si ya existe: nadie puede haberla preparado antes.
-        fs::create_dir(&ruta).map_err(|e| format!("no se pudo crear una carpeta temporal: {e}"))?;
+        fs::create_dir(&ruta).map_err(|e| {
+            tf!(
+                "no se pudo crear una carpeta temporal: {e}",
+                "could not create a temporary folder: {e}"
+            )
+        })?;
         Ok(Self(ruta))
     }
 }

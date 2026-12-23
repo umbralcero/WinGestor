@@ -32,8 +32,12 @@ pub async fn crear_si_toca(cancelar: &CancellationToken) {
             "-ExecutionPolicy",
             "Bypass",
             "-Command",
-            "Checkpoint-Computer -Description 'WinGestor: antes de actualizar programas' \
-             -RestorePointType APPLICATION_INSTALL -ErrorAction Stop",
+            t!(
+                "Checkpoint-Computer -Description 'WinGestor: antes de actualizar programas' \
+                 -RestorePointType APPLICATION_INSTALL -ErrorAction Stop",
+                "Checkpoint-Computer -Description 'WinGestor: before updating programs' \
+                 -RestorePointType APPLICATION_INSTALL -ErrorAction Stop"
+            ),
         ],
         None,
         Duration::from_secs(5 * 60),
@@ -47,12 +51,16 @@ pub async fn crear_si_toca(cancelar: &CancellationToken) {
     // Se anota aunque falle (p. ej. Protección del sistema desactivada), para no reintentarlo antes de cada programa.
     let _ = std::fs::write(&marca, ahora().to_string());
     registro::escribir(&match resultado {
-        Ok(s) if s.codigo == 0 => "Punto de restauración creado antes de actualizar".to_owned(),
-        Ok(s) => format!(
+        Ok(s) if s.codigo == 0 => t!(
+            "Punto de restauración creado antes de actualizar",
+            "Restore point created before updating"
+        ).to_owned(),
+        Ok(s) => tf!(
             "No se pudo crear el punto de restauración (¿Protección del sistema desactivada?): {}",
+            "Could not create the restore point (is System Protection turned off?): {}",
             recortar(s.errores.trim())
         ),
-        Err(e) => format!("No se pudo crear el punto de restauración: {e}"),
+        Err(e) => tf!("No se pudo crear el punto de restauración: {e}", "Could not create the restore point: {e}"),
     });
 }
 

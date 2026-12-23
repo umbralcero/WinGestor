@@ -121,6 +121,19 @@ comprimir ni ofuscar. Los instaladores publicados no están firmados.
 - WinGestor **nunca** lanza UAC al actualizar: sin servicio ni ayudante, los winget de todo el equipo no se tocan
   (en el agente quedan "para cuando abras WinGestor").
 
+## Idiomas (español e inglés)
+
+`src/WinGestor.Motor/src/idioma.rs`, compartido por los cuatro programas con `#[path]`. Cada texto lleva sus dos versiones
+juntas: `t!("español", "English")` y, con datos, `tf!("Faltan {n}", "{n} missing")`; todo texto nuevo que se vea o se
+anote en el registro va así. Idioma: `Language` de `settings.json` ("es", "en"; vacío = el de Windows), que se elige en el
+menú del icono o en ⚙; el servicio usa el de Windows.
+- **No se traduce** lo que se guarda, se compara o viaja entre programas: claves (`Fuente::nombre`; para mostrar,
+  `Fuente::rotulo`), veredictos, nombres de órdenes, `ERROR_NO_INSTALADO`.
+- `agente.log` puede tener apuntes en los dos idiomas: `Clase::de` (`historial.rs`) los clasifica por cómo empiezan, así que
+  un apunte nuevo de esas clases ha de empezar igual que los que ya reconoce.
+- A la IA se le pregunta en español; solo el motivo se pide en el idioma de la ventana (`formato_del_veredicto`).
+- En las pruebas los textos salen en español; `idioma::en_ingles` prueba los ingleses.
+
 ## La ventana (`src/WinGestor.Ventana`)
 
 Capa visual propia, sin bibliotecas de interfaz (todo MIT): Direct2D + DirectWrite sobre Mica, ~1 MB, ~24 MB privados.

@@ -47,7 +47,10 @@ pub async fn ejecutar(
         orden.current_dir(carpeta);
     }
 
-    let mut hijo = orden.spawn().map_err(|e| format!("no se pudo iniciar {nombre}: {e}"))?;
+    let mut hijo = orden.spawn().map_err(|e| tf!(
+        "no se pudo iniciar {nombre}: {e}",
+        "could not start {nombre}: {e}"
+    ))?;
     let grupo = Grupo::con(&hijo);
     let mut salida = hijo.stdout.take().expect("stdout redirigido");
     let mut errores = hijo.stderr.take().expect("stderr redirigido");
@@ -66,11 +69,15 @@ pub async fn ejecutar(
         estado = hijo.wait() => estado.map_err(|e| format!("{nombre}: {e}"))?,
         _ = tokio::time::sleep(limite) => {
             terminar(&mut hijo, grupo.as_ref());
-            return Err(format!("{nombre} no ha terminado en {} minutos", limite.as_secs() / 60));
+            return Err(tf!(
+                "{nombre} no ha terminado en {} minutos",
+                "{nombre} did not finish within {} minutes",
+                limite.as_secs() / 60
+            ));
         }
         _ = cancelar.cancelled() => {
             terminar(&mut hijo, grupo.as_ref());
-            return Err("el servicio se está deteniendo".to_owned());
+            return Err(t!("el servicio se está deteniendo", "the service is stopping").to_owned());
         }
     };
 

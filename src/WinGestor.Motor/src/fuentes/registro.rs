@@ -151,11 +151,17 @@ pub fn desinstalar(comando: &str) -> Result<(), String> {
 
     let (archivo, mut argumentos) = separar(comando);
     if archivo.is_empty() {
-        return Err("no tiene orden de desinstalación".to_owned());
+        return Err(t!(
+            "no tiene orden de desinstalación",
+            "it has no uninstall command"
+        )
+        .to_owned());
     }
     // Algunos MSI registran /I (reparar o modificar) en lugar de /X (desinstalar).
     if archivo.to_lowercase().ends_with("msiexec.exe")
-        && argumentos.get(..2).is_some_and(|a| a.eq_ignore_ascii_case("/I"))
+        && argumentos
+            .get(..2)
+            .is_some_and(|a| a.eq_ignore_ascii_case("/I"))
     {
         argumentos = format!("/X{}", &argumentos[2..]);
     }
@@ -195,7 +201,10 @@ fn separar(comando: &str) -> (String, String) {
     }
     if let Some(i) = comando.to_lowercase().find(".exe").filter(|&i| i > 0) {
         let corte = i + 4;
-        return (comando[..corte].to_owned(), comando[corte..].trim().to_owned());
+        return (
+            comando[..corte].to_owned(),
+            comando[corte..].trim().to_owned(),
+        );
     }
     match comando.split_once(' ') {
         Some((a, b)) => (a.to_owned(), b.to_owned()),

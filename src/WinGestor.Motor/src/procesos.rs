@@ -53,7 +53,7 @@ impl Salida {
             .map(str::trim)
             .find(|l| !l.is_empty())
             .map_or_else(
-                || format!("código de salida {}", self.codigo),
+                || tf!("código de salida {}", "exit code {}", self.codigo),
                 str::to_owned,
             )
     }
@@ -103,8 +103,12 @@ pub fn ejecutar_con_entrada<S: AsRef<std::ffi::OsStr>>(
     entrada: &[u8],
 ) -> Result<Salida, Fallo> {
     let archivo = Temporal::crear("txt", entrada)?;
-    let lectura = fs::File::open(archivo.ruta())
-        .map_err(|e| Fallo::Otro(format!("no se pudo abrir un archivo temporal: {e}")))?;
+    let lectura = fs::File::open(archivo.ruta()).map_err(|e| {
+        Fallo::Otro(tf!(
+            "no se pudo abrir un archivo temporal: {e}",
+            "could not open a temporary file: {e}"
+        ))
+    })?;
     lanzar(
         exe.as_ref(),
         argumentos,
@@ -138,8 +142,13 @@ fn lanzar<S: AsRef<std::ffi::OsStr>>(
     }
 
     let mut hijo = orden.spawn().map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => Fallo::NoEncontrado(format!("no se encontró {nombre}")),
-        _ => Fallo::Otro(format!("no se pudo iniciar {nombre}: {e}")),
+        std::io::ErrorKind::NotFound => {
+            Fallo::NoEncontrado(tf!("no se encontró {nombre}", "{nombre} was not found"))
+        }
+        _ => Fallo::Otro(tf!(
+            "no se pudo iniciar {nombre}: {e}",
+            "could not start {nombre}: {e}"
+        )),
     })?;
     let grupo = Grupo::con(hijo.as_raw_handle() as HANDLE);
 
@@ -177,8 +186,9 @@ fn lanzar<S: AsRef<std::ffi::OsStr>>(
                 }
             }
             let _ = hijo.wait();
-            return Err(Fallo::Limite(format!(
+            return Err(Fallo::Limite(tf!(
                 "{nombre} no ha respondido en {} minutos y se ha cerrado",
+                "{nombre} did not respond within {} minutes and was closed",
                 limite.as_secs() / 60
             )));
         }
@@ -234,10 +244,18 @@ impl Temporal {
             .write(true)
             .create_new(true)
             .open(&ruta)
-            .map_err(|e| Fallo::Otro(format!("no se pudo crear un archivo temporal: {e}")))?;
-        archivo
-            .write_all(contenido)
-            .map_err(|e| Fallo::Otro(format!("no se pudo escribir un archivo temporal: {e}")))?;
+            .map_err(|e| {
+                Fallo::Otro(tf!(
+                    "no se pudo crear un archivo temporal: {e}",
+                    "could not create a temporary file: {e}"
+                ))
+            })?;
+        archivo.write_all(contenido).map_err(|e| {
+            Fallo::Otro(tf!(
+                "no se pudo escribir un archivo temporal: {e}",
+                "could not write a temporary file: {e}"
+            ))
+        })?;
         Ok(Self(ruta))
     }
 
@@ -272,9 +290,13 @@ pub fn powershell(script: &str, limite: Duration) -> Result<Salida, Fallo> {
         None,
     )
     .map_err(|f| match f {
-        Fallo::NoEncontrado(_) => {
-            Fallo::NoEncontrado("No se encontró PowerShell 7 (pwsh.exe).".to_owned())
-        }
+        Fallo::NoEncontrado(_) => Fallo::NoEncontrado(
+            t!(
+                "No se encontró PowerShell 7 (pwsh.exe).",
+                "PowerShell 7 (pwsh.exe) was not found."
+            )
+            .to_owned(),
+        ),
         otro => otro,
     })
 }

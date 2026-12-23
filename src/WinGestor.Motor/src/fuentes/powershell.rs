@@ -55,8 +55,12 @@ ConvertTo-Json -InputObject @($items) -Compress
 }
 
 fn leer(json: &str) -> Result<Vec<Paquete>, String> {
-    let modulos: Vec<Modulo> = serde_json::from_str(json.trim())
-        .map_err(|e| format!("respuesta inesperada de PowerShell: {e}"))?;
+    let modulos: Vec<Modulo> = serde_json::from_str(json.trim()).map_err(|e| {
+        tf!(
+            "respuesta inesperada de PowerShell: {e}",
+            "unexpected response from PowerShell: {e}"
+        )
+    })?;
     Ok(modulos
         .into_iter()
         .map(|m| {
@@ -65,8 +69,10 @@ fn leer(json: &str) -> Result<Vec<Paquete>, String> {
             } else if m.all_users {
                 (
                     Seguridad::Bloqueada,
-                    Some(format!(
-                        "Instalado para todos los usuarios: actualízalo desde una PowerShell como administrador \
+                    Some(tf!(
+                        "Instalado para todos los usuarios: actualízalo desde una PowerShell como \
+                         administrador (Update-PSResource {}).",
+                        "Installed for all users: update it from PowerShell as administrator \
                          (Update-PSResource {}).",
                         m.name
                     )),
@@ -74,8 +80,12 @@ fn leer(json: &str) -> Result<Vec<Paquete>, String> {
             } else if version::es_mayor(Some(&m.version), m.update.as_deref()) {
                 (
                     Seguridad::Mayor,
-                    Some("Cambio de versión mayor. La versión anterior se conserva, pero los scripts que no fijen \
-                          versión usarán la nueva."
+                    Some(t!(
+                        "Cambio de versión mayor. La versión anterior se conserva, pero los \
+                         scripts que no fijen versión usarán la nueva.",
+                        "Major version change. The previous version is kept, but scripts that do \
+                         not pin a version will use the new one."
+                    )
                         .to_owned()),
                 )
             } else {
@@ -91,7 +101,14 @@ fn leer(json: &str) -> Result<Vec<Paquete>, String> {
                 editor: m.author,
                 carpeta: m.location,
                 fuente: Some(Fuente::PowerShell),
-                dato: Some(if m.all_users { "AllUsers" } else { "CurrentUser" }.to_owned()),
+                dato: Some(
+                    if m.all_users {
+                        "AllUsers"
+                    } else {
+                        "CurrentUser"
+                    }
+                    .to_owned(),
+                ),
                 desinstalable: !m.all_users,
                 actualizable: true,
                 ..Default::default()
@@ -110,8 +127,9 @@ pub fn actualizar(paquetes: &[Paquete], progreso: &dyn Fn(&str)) -> Vec<String> 
     if objetivos.is_empty() {
         return Vec::new();
     }
-    progreso(&format!(
+    progreso(&tf!(
         "PowerShell: actualizando {} módulos en un solo paso…",
+        "PowerShell: updating {} modules in one step…",
         objetivos.len()
     ));
     let tabla = objetivos
@@ -136,10 +154,14 @@ $failed = foreach ($name in $targets.Keys) {{
         Sort-Object Version -Descending | Select-Object -First 1
     if (-not $have -or $have.Version -lt $wanted) {{
         $why = $errs | Where-Object {{ "$_" -match [regex]::Escape($name) }} | Select-Object -First 1
-        "$name ($(if ($why) {{ "$why" }} else {{ 'no se instaló la versión nueva' }}))"
+        "$name ($(if ($why) {{ "$why" }} else {{ '{}' }}))"
     }}
 }}
-ConvertTo-Json -InputObject @($failed) -Compress"#
+ConvertTo-Json -InputObject @($failed) -Compress"#,
+        t!(
+            "no se instaló la versión nueva",
+            "the new version was not installed"
+        )
     );
     let resultado = procesos::powershell(&script, procesos::INSTALACION);
     let error = match resultado {

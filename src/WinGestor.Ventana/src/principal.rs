@@ -6,7 +6,7 @@ use windows::core::Result;
 use crate::configuracion::{self, Ia, SIN_IA};
 use crate::lienzo::{Caja, Letra, Lienzo};
 use crate::marco::{self, ALTO_TITULO, Accion, Cuadro, Estilo, Forma, Lista, Marco, Vista, Zona};
-use crate::modelo::{self, Encontrado, FUENTES, Paquete};
+use crate::modelo::{self, Encontrado, Paquete};
 use crate::recado::{Recado, Veredicto};
 use crate::tabla::{Tabla, col, resto};
 use crate::tareas::{self, BUSCAR, INSTALADOS, Tareas};
@@ -15,10 +15,19 @@ use crate::{ajustes, ajustes_ia, historial, registro, util};
 
 const MARGEN: f32 = 16.0;
 const FILTRO: &str = "\u{f407}";
-const SOLO: &str = "Solo con actualización";
+fn solo() -> &'static str {
+    t!("Solo con actualización", "Updates only")
+}
 const COLUMNA_ESTADO: usize = 3;
-const FALTA_AGENTE: &str = "El agente de WinGestor ya no arranca con Windows: algo ha borrado su entrada de inicio (otro \
-                            programa, un limpiador o el antivirus). Sin él no se comprueban las actualizaciones cada hora.";
+
+fn falta_agente() -> &'static str {
+    t!(
+        "El agente de WinGestor ya no arranca con Windows: algo ha borrado su entrada de inicio (otro programa, un \
+         limpiador o el antivirus). Sin él no se comprueban las actualizaciones cada hora.",
+        "The WinGestor agent no longer starts with Windows: something deleted its startup entry (another program, a \
+         cleaner or the antivirus). Without it, updates are not checked every hour."
+    )
+}
 
 pub struct Principal {
     paquetes: Vec<Paquete>,
@@ -44,36 +53,39 @@ pub fn abrir() -> Result<HWND> {
     marco::abrir(forma, |m| {
         m.campos = vec![
             Cuadro {
-                nombre: "Filtrar",
-                indicacion: "Filtrar por nombre, id o editor…".into(),
+                nombre: t!("Filtrar", "Filter"),
+                indicacion: t!("Filtrar por nombre, id o editor…", "Name, ID or publisher…").into(),
                 icono: Some(FILTRO),
                 ..Cuadro::default()
             },
             Cuadro {
-                nombre: "Buscar programas en winget",
-                indicacion: "Buscar programas en winget (p. ej. vlc, 7zip, visual studio code)…".into(),
+                nombre: t!("Buscar programas en winget", "Search for programs in winget"),
+                indicacion: t!(
+                    "Buscar programas en winget (p. ej. vlc, 7zip, visual studio code)…",
+                    "Search for programs in winget (e.g. vlc, 7zip, visual studio code)…"
+                ).into(),
                 icono: Accion::Buscar.icono(),
                 ..Cuadro::default()
             },
         ];
         m.listas = vec![Lista {
-            nombre: "Origen",
-            opciones: FUENTES.to_vec(),
+            nombre: t!("Origen", "Source"),
+            opciones: modelo::fuentes().to_vec(),
             elegida: 0,
         }];
         m.casillas = vec![false];
         let por_nombre = Some((0, false));
         m.tablas = vec![
             Tabla {
-                nombre: "Programas y módulos instalados",
+                nombre: t!("Programas y módulos instalados", "Installed programs and modules"),
                 columnas: vec![
-                    resto("Nombre"),
-                    col("Versión", 120.0, false),
-                    col("Disponible", 120.0, true),
-                    col("Estado", 170.0, false),
-                    col("Editor / entorno", 200.0, false),
-                    col("Tamaño", 90.0, false),
-                    col("Origen", 110.0, false),
+                    resto(t!("Nombre", "Name")),
+                    col(t!("Versión", "Version"), 120.0, false),
+                    col(t!("Disponible", "Available"), 120.0, true),
+                    col(t!("Estado", "Status"), 170.0, false),
+                    col(t!("Editor / entorno", "Publisher / environment"), 200.0, false),
+                    col(t!("Tamaño", "Size"), 90.0, false),
+                    col(t!("Origen", "Source"), 110.0, false),
                 ],
                 varias: true,
                 orden: por_nombre,
@@ -81,13 +93,13 @@ pub fn abrir() -> Result<HWND> {
                 ..Tabla::default()
             },
             Tabla {
-                nombre: "Resultados de la búsqueda",
+                nombre: t!("Resultados de la búsqueda", "Search results"),
                 columnas: vec![
-                    resto("Nombre"),
-                    col("Id", 280.0, false),
-                    col("Versión", 130.0, false),
-                    col("Instalado", 130.0, true),
-                    col("Origen", 100.0, false),
+                    resto(t!("Nombre", "Name")),
+                    col(t!("Id", "ID"), 280.0, false),
+                    col(t!("Versión", "Version"), 130.0, false),
+                    col(t!("Instalado", "Installed"), 130.0, true),
+                    col(t!("Origen", "Source"), 100.0, false),
                 ],
                 ..Tabla::default()
             },
@@ -97,7 +109,10 @@ pub fn abrir() -> Result<HWND> {
             resultados: Vec::new(),
             estados: [
                 String::new(),
-                "Escribe el nombre de un programa y pulsa Enter.".into(),
+                t!(
+                    "Escribe el nombre de un programa y pulsa Enter.",
+                    "Type the name of a program and press Enter."
+                ).into(),
             ],
             ayudante: false,
             version_nueva: None,
@@ -112,12 +127,21 @@ pub fn abrir() -> Result<HWND> {
 
 fn explicacion(a: Accion) -> Option<&'static str> {
     Some(match a {
-        Accion::Historial => "Lo que ha hecho WinGestor: actualizaciones, fallos, veredictos de la IA…",
+        Accion::Historial => t!(
+            "Lo que ha hecho WinGestor: actualizaciones, fallos, veredictos de la IA…",
+            "What WinGestor has done: updates, failures, AI verdicts…"
+        ),
         Accion::Revisar => {
-            "La IA revisa las actualizaciones (las seleccionadas o, si no hay ninguna, todas las que no tienen \
-             veredicto)"
+            t!(
+                "La IA revisa las actualizaciones (las seleccionadas o, si no hay ninguna, todas las que no tienen \
+                 veredicto)",
+                "The AI reviews the updates (the selected ones or, if none are selected, all those without a verdict)"
+            )
         }
-        Accion::Anterior => "Volver a la versión que tenía antes de que WinGestor lo actualizara (30 días)",
+        Accion::Anterior => t!(
+            "Volver a la versión que tenía antes de que WinGestor lo actualizara (30 días)",
+            "Go back to the version it had before WinGestor updated it (30 days)"
+        ),
         _ => return None,
     })
 }
@@ -134,7 +158,7 @@ impl Principal {
         let visibles = modelo::visibles(
             &self.paquetes,
             &m.campos[INSTALADOS].campo.texto(),
-            FUENTES[m.listas[0].elegida],
+            modelo::fuentes()[m.listas[0].elegida],
             m.casillas[0],
             columna,
             al_reves,
@@ -150,12 +174,13 @@ impl Principal {
         let ver = m.tablas[INSTALADOS].visibles.len();
         let cuantos = |f: fn(&Paquete) -> bool| self.paquetes.iter().filter(|p| f(p)).count();
         let elementos = if ver == total {
-            format!("{total} elementos")
+            tf!("{total} elementos", "{total} items")
         } else {
-            format!("{ver} de {total} elementos")
+            tf!("{ver} de {total} elementos", "{ver} of {total} items")
         };
-        self.estados[INSTALADOS] = format!(
+        self.estados[INSTALADOS] = tf!(
             "{elementos}  ·  {} con actualización ({} aplicables)",
+            "{elementos}  ·  {} with an update ({} can be applied)",
             cuantos(Paquete::hay_actualizacion),
             cuantos(Paquete::aplicable)
         );
@@ -224,7 +249,10 @@ impl Principal {
 
     fn ajustar_ia(&mut self, m: &mut Marco) {
         if let Err(e) = ajustes_ia::abrir(Some(m)) {
-            m.informar("Revisión con IA", &format!("No se pudo abrir la ventana: {}", e.message()));
+            m.informar(t!(
+                "Revisión con IA",
+                "AI review"
+            ), &tf!("No se pudo abrir la ventana: {}", "Could not open the window: {}", e.message()));
         }
     }
 
@@ -273,7 +301,7 @@ impl Principal {
             (Anterior, 8.0, Estilo::Normal),
             (Desinstalar, 8.0, Estilo::Peligro),
         ];
-        let interruptor = 48.0 + m.letras.ancho(SOLO, Letra::Normal).ceil();
+        let interruptor = 48.0 + m.letras.ancho(solo(), Letra::Normal).ceil();
         let fijo = 200.0 + 8.0 + 162.0 + 12.0 + interruptor + 12.0;
         let ancho = |a: Accion| m.ancho_boton(a, a.nombre());
 
@@ -303,7 +331,7 @@ impl Principal {
         m.cuadro(l, campo, INSTALADOS);
         let lista = Caja::new(campo.derecha() + 8.0, b.y, 162.0, b.al);
         m.lista(l, lista, 0);
-        let mut x = m.interruptor(l, lista.derecha() + 12.0, b.y + 8.0, 0, SOLO) + 12.0;
+        let mut x = m.interruptor(l, lista.derecha() + 12.0, b.y + 8.0, 0, solo()) + 12.0;
         for (a, hueco, estilo) in botones {
             let activa = self.puede(m, a);
             x = if solo_icono.contains(&a) {
@@ -334,7 +362,11 @@ impl Vista for Principal {
     fn dibujar(&mut self, m: &mut Marco, l: &Lienzo) {
         let mut y = ALTO_TITULO;
         if let Some(v) = &self.version_nueva {
-            let texto = format!("Hay una versión nueva de WinGestor: {v} (tienes la {}).", util::VERSION);
+            let texto = tf!(
+                "Hay una versión nueva de WinGestor: {v} (tienes la {}).",
+                "A new version of WinGestor is available: {v} (you have {}).",
+                util::VERSION
+            );
             let fondo = m.tema.atencion;
             y = self.aviso(m, l, y, fondo, &texto, &[(Accion::ActualizarApp, Estilo::Principal)]);
         }
@@ -344,9 +376,9 @@ impl Vista for Principal {
                 (Accion::QuitarAgente, Estilo::Normal),
             ];
             let fondo = m.tema.cuidado;
-            y = self.aviso(m, l, y, fondo, FALTA_AGENTE, &botones);
+            y = self.aviso(m, l, y, fondo, falta_agente(), &botones);
         }
-        m.pestanas(l, y, &["Instalados", "Buscar e instalar"]);
+        m.pestanas(l, y, &[t!("Instalados", "Installed"), t!("Buscar e instalar", "Search and install")]);
 
         let barra = Caja::new(MARGEN, y + 49.0, m.an - 2.0 * MARGEN, 37.0);
         let tabla = Caja::new(MARGEN, y + 94.0, barra.an, (m.al - y - 94.0 - 39.0).max(40.0));
@@ -383,7 +415,10 @@ impl Vista for Principal {
             Accion::Recargar => self.lanzar(m, INSTALADOS, |t| t.cargar()),
             Accion::Historial => {
                 if let Err(e) = historial::abrir(Some(m.ventana)) {
-                    m.informar("Historial", &format!("No se pudo abrir la ventana: {}", e.message()));
+                    m.informar(t!(
+                        "Historial",
+                        "History"
+                    ), &tf!("No se pudo abrir la ventana: {}", "Could not open the window: {}", e.message()));
                 }
             }
             Accion::Revisar => self.revisar(m),
@@ -416,18 +451,30 @@ impl Vista for Principal {
             Accion::ActualizarApp => self.lanzar(m, INSTALADOS, |t| t.actualizar_app()),
             Accion::RestaurarAgente => {
                 ajustes::fijar_arranque(true);
-                registro::escribir("Entrada de inicio del agente restaurada desde la ventana (había desaparecido)");
+                registro::escribir(t!(
+                    "Entrada de inicio del agente restaurada desde la ventana (había desaparecido)",
+                    "Agent startup entry restored from the window (it had disappeared)"
+                ));
                 self.falta_agente = configuracion::falta_agente();
                 self.estados[INSTALADOS] = match configuracion::arrancar_agente() {
-                    Ok(()) if !self.falta_agente => "El agente vuelve a arrancar con Windows.".into(),
-                    Ok(()) => "No se pudo restaurar el arranque del agente.".into(),
-                    Err(e) => format!("No se pudo arrancar el agente: {e}"),
+                    Ok(()) if !self.falta_agente => t!(
+                        "El agente vuelve a arrancar con Windows.",
+                        "The agent starts with Windows again."
+                    ).into(),
+                    Ok(()) => t!(
+                        "No se pudo restaurar el arranque del agente.",
+                        "Could not restore the agent's startup entry."
+                    ).into(),
+                    Err(e) => tf!("No se pudo arrancar el agente: {e}", "Could not start the agent: {e}"),
                 };
             }
             Accion::QuitarAgente => {
                 ajustes::fijar_arranque(false);
                 registro::escribir(
-                    "Configuración: el agente ya no arranca con Windows (elegido en el aviso de la ventana)",
+                    t!(
+                        "Configuración: el agente ya no arranca con Windows (elegido en el aviso de la ventana)",
+                        "Settings: the agent no longer starts with Windows (chosen in the window's notice)"
+                    ),
                 );
                 self.falta_agente = false;
             }

@@ -30,13 +30,16 @@ impl Clase {
         }
     }
 
+    /// Los apuntes pueden estar en los dos idiomas, según el que hubiera al escribirlos.
     fn de(texto: &str) -> Self {
         let empieza = |con: &[&str]| con.iter().any(|c| texto.starts_with(c));
-        if empieza(&["Actualizado", "Vuelta atrás"]) {
+        if empieza(&["Actualizado", "Vuelta atrás", "Updated", "Rolled back"]) {
             Self::Actualizado
-        } else if empieza(&["Fallo", "Error"]) || texto.to_lowercase().contains("no se pudo") {
+        } else if empieza(&["Fallo", "Failed", "Error"])
+            || ["no se pudo", "could not"].iter().any(|c| texto.to_lowercase().contains(c))
+        {
             Self::Fallo
-        } else if empieza(&["IA", "La IA"]) {
+        } else if empieza(&["IA", "La IA", "AI", "The AI"]) {
             Self::Ia
         } else if empieza(&[
             "Reiniciar",
@@ -44,7 +47,12 @@ impl Clase {
             "En espera",
             "Fin de la espera",
             "Gestor de reinicio",
+            "Restart",
+            "Postponed",
+            "Waiting",
+            "Done waiting",
         ]) || texto.contains("usan sus archivos")
+            || texto.contains("using its files")
         {
             Self::Reinicio
         } else {
@@ -54,10 +62,22 @@ impl Clase {
 }
 
 struct Apunte {
-    /// "dd/MM HH:mm".
+    /// Ver `fecha_corta`.
     fecha: String,
     clase: Clase,
     texto: String,
+}
+
+/// "20/12 10:05" o "Dec 20 10:05".
+fn fecha_corta(f: &str) -> String {
+    const MESES: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let (mes, dia, hora) = (&f[5..7], &f[8..10], &f[11..16]);
+    match mes.parse::<usize>().ok().and_then(|m| MESES.get(m.wrapping_sub(1))) {
+        Some(nombre) if crate::idioma::ingles() => format!("{nombre} {dia} {hora}"),
+        _ => format!("{dia}/{mes} {hora}"),
+    }
 }
 
 /// "yyyy-MM-dd HH:mm:ss  texto"; las líneas que siguen sin fecha son del mismo apunte. El último, el primero.
@@ -74,7 +94,7 @@ fn leer(registro: &str) -> Vec<Apunte> {
         if let Some(f) = fecha {
             let texto = linea[19..].trim().to_owned();
             apuntes.push(Apunte {
-                fecha: format!("{}/{} {}", &f[8..10], &f[5..7], &f[11..16]),
+                fecha: fecha_corta(f),
                 clase: Clase::de(&texto),
                 texto,
             });
@@ -98,7 +118,7 @@ struct Historial {
 
 pub fn abrir(duena: Option<HWND>) -> Result<HWND> {
     let forma = Forma {
-        titulo: "Historial de WinGestor".into(),
+        titulo: t!("Historial de WinGestor", "WinGestor history").into(),
         tamano: (1000.0, 640.0),
         minimo: (560.0, 320.0),
         fija: false,
@@ -107,24 +127,27 @@ pub fn abrir(duena: Option<HWND>) -> Result<HWND> {
     };
     marco::abrir(forma, |m| {
         m.listas = vec![Lista {
-            nombre: "Qué se ve",
+            nombre: t!("Qué se ve", "Show"),
             opciones: vec![
-                "Todo",
-                "✅ Actualizaciones",
-                "❌ Fallos",
-                "🤖 IA",
-                "🔁 Reinicios y esperas",
+                t!("Todo", "All"),
+                t!("✅ Actualizaciones", "✅ Updates"),
+                t!("❌ Fallos", "❌ Failures"),
+                t!("🤖 IA", "🤖 AI"),
+                t!("🔁 Reinicios y esperas", "🔁 Restarts and waits"),
             ],
             elegida: 0,
         }];
         m.campos = vec![Cuadro {
-            nombre: "Buscar",
-            indicacion: "Buscar (programa, motivo…)".into(),
+            nombre: t!("Buscar", "Search"),
+            indicacion: t!("Buscar (programa, motivo…)", "Search (program, reason…)").into(),
             ..Cuadro::default()
         }];
         m.tablas = vec![Tabla {
-            nombre: "Historial",
-            columnas: vec![col("Fecha", 100.0, false), col("", 40.0, false), resto("Qué pasó")],
+            nombre: t!("Historial", "History"),
+            columnas: vec![col(t!(
+                "Fecha",
+                "Date"
+            ), 100.0, false), col("", 40.0, false), resto(t!("Qué pasó", "What happened"))],
             ..Tabla::default()
         }];
         let texto = std::fs::read(archivo()).unwrap_or_default();
@@ -222,8 +245,8 @@ impl Vista for Historial {
         let este = &*self;
         m.dibujar_tabla(l, c, 0, &|e, columna| este.celda(0, e, columna));
 
-        let texto = format!(
-            "{} de {} apuntes · {}",
+        let texto = tf!(
+            "{} de {} apuntes · {}", "{} of {} entries · {}",
             m.tablas[0].visibles.len(),
             self.apuntes.len(),
             archivo().display()
@@ -270,6 +293,14 @@ mod pruebas {
         assert_eq!(a[3].texto, "Actualizado: X 1 → 2\ndetalle");
         assert_eq!(a[0].texto, "En espera: juego\nsin fecha");
         assert_eq!(a[2].fecha, "20/12 10:05");
+        crate::idioma::en_ingles(|| assert_eq!(fecha_corta("2026-12-20 10:05:09"), "Dec 20 10:05"));
+        let clase = |t: &str| Clase::de(t);
+        assert_eq!(clase("Updated winget VLC 1 → 2"), Clase::Actualizado);
+        assert_eq!(clase("Updating WinGestor 1 → 2"), Clase::Otra);
+        assert_eq!(clase("VLC: Could not install"), Clase::Fallo);
+        assert_eq!(clase("AI: today's limit of 60 reviews has been reached"), Clase::Ia);
+        assert_eq!(clase("Restart Manager: closed (VLC)"), Clase::Reinicio);
+        assert_eq!(clase("Waiting: you are presenting"), Clase::Reinicio);
         assert!(leer("basura\nñññññññññññññññññññññññññ").is_empty());
     }
 }

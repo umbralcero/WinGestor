@@ -18,9 +18,12 @@ pub fn motivo() -> Option<&'static str> {
         return None;
     }
     match estado {
-        QUNS_RUNNING_D3D_FULL_SCREEN => Some("estás jugando"),
-        QUNS_PRESENTATION_MODE => Some("estás presentando"),
-        QUNS_BUSY if delante_a_pantalla_completa() => Some("hay una aplicación a pantalla completa"),
+        QUNS_RUNNING_D3D_FULL_SCREEN => Some(t!("estás jugando", "you are playing a game")),
+        QUNS_PRESENTATION_MODE => Some(t!("estás presentando", "you are presenting")),
+        QUNS_BUSY if delante_a_pantalla_completa() => Some(t!(
+            "hay una aplicación a pantalla completa",
+            "an app is in full screen"
+        )),
         _ => None,
     }
 }

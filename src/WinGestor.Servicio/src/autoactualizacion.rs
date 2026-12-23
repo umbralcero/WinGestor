@@ -63,7 +63,10 @@ async fn esperar(tiempo: Duration, cancelar: &CancellationToken) -> bool {
 
 pub async fn ejecutar(cancelar: CancellationToken) {
     let Some(repo) = repositorio() else {
-        registro::escribir("Autoactualización desactivada (compilado sin repositorio de GitHub)");
+        registro::escribir(t!(
+            "Autoactualización desactivada (compilado sin repositorio de GitHub)",
+            "Self-update disabled (built without a GitHub repository)"
+        ));
         return;
     };
 
@@ -73,11 +76,14 @@ pub async fn ejecutar(cancelar: CancellationToken) {
     loop {
         // Un administrador puede desactivarla (se mira cada vez: no hace falta reiniciar el servicio).
         if sistema::ajuste("Autoactualizar") == Some(0) {
-            registro::escribir("Autoactualización desactivada por el administrador");
+            registro::escribir(t!(
+                "Autoactualización desactivada por el administrador",
+                "Self-update disabled by the administrator"
+            ));
         } else if let Err(e) = comprobar(repo, &cancelar).await
             && !cancelar.is_cancelled()
         {
-            registro::escribir(&format!("Autoactualización: {e}"));
+            registro::escribir(&tf!("Autoactualización: {e}", "Self-update: {e}"));
         }
         if !esperar(INTERVALO, &cancelar).await {
             return;
@@ -123,20 +129,20 @@ async fn comprobar(repo: &str, cancelar: &CancellationToken) -> Result<(), Strin
     });
     let Some(recurso) = recurso else { return Ok(()) }; // Esta versión de WinGestor no trae el servicio.
 
-    if recurso.version <= version(VERSION).ok_or("versión propia no válida")? {
+    if recurso.version <= version(VERSION).ok_or(t!("versión propia no válida", "invalid own version"))? {
         return Ok(());
     }
 
     let prefijo = format!("https://github.com/{repo}/releases/download/").to_ascii_lowercase();
     if !recurso.url.to_ascii_lowercase().starts_with(&prefijo) {
-        return Err(format!("dirección de descarga inesperada: {}", recurso.url));
+        return Err(tf!("dirección de descarga inesperada: {}", "unexpected download address: {}", recurso.url));
     }
 
     // Carpeta temporal de SYSTEM con nombre aleatorio (nadie puede crearla antes) y solo para administradores.
     let carpeta =
         std::env::temp_dir().join(format!("{PREFIJO_DESCARGAS}{}", sistema::aleatorio_hex().map_err(|e| e.to_string())?));
     seguridad::crear_carpeta_protegida(&carpeta, true, true)
-        .map_err(|e| format!("no se pudo crear {}: {e}", carpeta.display()))?;
+        .map_err(|e| tf!("no se pudo crear {}: {e}", "could not create {}: {e}", carpeta.display()))?;
     let resultado = descargar_e_instalar(&cliente, &recurso, &carpeta.join(&recurso.nombre), cancelar).await;
     let _ = std::fs::remove_dir_all(&carpeta);
     resultado
@@ -148,7 +154,7 @@ async fn descargar_e_instalar(
     archivo: &Path,
     cancelar: &CancellationToken,
 ) -> Result<(), String> {
-    registro::escribir(&format!("Autoactualización: descargando {}", recurso.nombre));
+    registro::escribir(&tf!("Autoactualización: descargando {}", "Self-update: downloading {}", recurso.nombre));
     {
         let mut destino = OpenOptions::new()
             .write(true)
@@ -162,7 +168,7 @@ async fn descargar_e_instalar(
         while let Some(trozo) = respuesta.chunk().await.map_err(|e| e.to_string())? {
             total += trozo.len() as u64;
             if total > TAMANO_MAXIMO {
-                return Err(format!("{} es demasiado grande", recurso.nombre));
+                return Err(tf!("{} es demasiado grande", "{} is too large", recurso.nombre));
             }
             destino.write_all(&trozo).map_err(|e| e.to_string())?;
         }
@@ -183,8 +189,9 @@ async fn descargar_e_instalar(
     }
     let calculado: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if !calculado.eq_ignore_ascii_case(&recurso.sha256) {
-        return Err(format!(
+        return Err(tf!(
             "el SHA-256 de {} no coincide con el publicado en GitHub; no se instala",
+            "the SHA-256 of {} does not match the one published on GitHub; not installed",
             recurso.nombre
         ));
     }
@@ -195,7 +202,10 @@ async fn descargar_e_instalar(
         _ = cancelar.cancelled() => return Ok(()),
     };
     let (a, b, c) = recurso.version;
-    registro::escribir(&format!("Autoactualización: instalando el servicio {a}.{b}.{c} (el servicio se reiniciará)"));
+    registro::escribir(&tf!(
+        "Autoactualización: instalando el servicio {a}.{b}.{c} (el servicio se reiniciará)",
+        "Self-update: installing service {a}.{b}.{c} (the service will restart)"
+    ));
     let registro_msi = registro::carpeta().join(format!("msiexec-{a}.{b}.{c}.log"));
     // Sin objeto de trabajo ni límite de tiempo: el MSI detiene este servicio para sustituirlo y msiexec tiene
     // que poder seguir aunque el servicio termine.
@@ -209,15 +219,16 @@ async fn descargar_e_instalar(
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
-        .map_err(|e| format!("no se pudo iniciar msiexec: {e}"))?;
+        .map_err(|e| tf!("no se pudo iniciar msiexec: {e}", "could not start msiexec: {e}"))?;
     // Si llegamos al final y msiexec ya terminó, es que ha fallado (si no, el MSI habría reiniciado el servicio).
     let codigo = tokio::select! {
         estado = msiexec.wait() => estado.map_err(|e| e.to_string())?.code().unwrap_or(-1),
         _ = cancelar.cancelled() => return Ok(()),
     };
     drop(bloqueo);
-    registro::escribir(&format!(
+    registro::escribir(&tf!(
         "Autoactualización: msiexec terminó con el código {codigo} (registro: {})",
+        "Self-update: msiexec exited with code {codigo} (log: {})",
         registro_msi.display()
     ));
     Ok(())

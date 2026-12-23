@@ -35,7 +35,7 @@ pub fn buscar() -> Option<PathBuf> {
 
 /// Ruta de winget.exe para el registro.
 pub fn descripcion() -> String {
-    buscar().map_or_else(|| "no encontrado".to_owned(), |exe| exe.display().to_string())
+    buscar().map_or_else(|| t!("no encontrado", "not found").to_owned(), |exe| exe.display().to_string())
 }
 
 /// "Microsoft.DesktopAppInstaller_1.30.320.0_x64__8wekyb3d8bbwe" → [1, 30, 320, 0].
@@ -97,11 +97,15 @@ pub async fn actualizar(id: &str, cancelar: &CancellationToken) -> Result<(), St
     let salida = s.todo();
     let lineas = lineas(&salida);
     let ultimas = &lineas[lineas.len().saturating_sub(15)..];
-    registro::escribir(&format!("Salida de winget ({id}, {hex}):\r\n  {}", ultimas.join("\r\n  ")));
+    registro::escribir(&tf!(
+        "Salida de winget ({id}, {hex}):\r\n  {}",
+        "winget output ({id}, {hex}):\r\n  {}",
+        ultimas.join("\r\n  ")
+    ));
 
     let descripcion = describir(&hex, cancelar).await;
     let ultima = lineas.last();
-    let mut mensaje = format!("winget terminó con el código {hex}");
+    let mut mensaje = tf!("winget terminó con el código {hex}", "winget exited with code {hex}");
     if let Some(d) = &descripcion {
         mensaje.push_str(&format!(": {d}"));
     }
@@ -123,7 +127,10 @@ async fn ejecutar(
     limite: Duration,
     cancelar: &CancellationToken,
 ) -> Result<procesos::Salida, String> {
-    let exe = buscar().ok_or("no se encuentra winget (App Installer) en este equipo")?;
+    let exe = buscar().ok_or(t!(
+        "no se encuentra winget (App Installer) en este equipo",
+        "winget (App Installer) was not found on this PC"
+    ))?;
     let carpeta = exe.parent().map(|p| p.to_path_buf());
     procesos::ejecutar(&exe, argumentos, carpeta.as_deref(), limite, cancelar).await
 }

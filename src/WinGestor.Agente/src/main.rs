@@ -12,6 +12,10 @@
 
 #![windows_subsystem = "windows"]
 
+// El primero: los demás usan sus macros.
+#[macro_use]
+#[path = "../../WinGestor.Motor/src/idioma.rs"]
+mod idioma;
 mod ajustes;
 mod estado;
 mod icono;
@@ -58,6 +62,7 @@ enum Accion {
     Intervalo(&'static str, i64),
     Pausar,
     Arranque,
+    Idioma(&'static str, Option<&'static str>),
     InstalarServicio,
     AjustesIa,
     Historial,
@@ -99,10 +104,14 @@ fn con_agente<R>(f: impl FnOnce(&mut Agente) -> R) -> Option<R> {
 
 fn main() {
     registro::anotar_fallos();
+    ajustes::fijar_idioma();
     // Recién instalado, el MSI ya lo pone en el arranque de Windows: hasta que se elija en el primer inicio de la
     // ventana (que lo arranca al terminar) no hace nada, ni comprobar ni actualizar.
     if !ajustes::configurado() {
-        registro::escribir("Agente cerrado: falta el primer inicio (abre WinGestor para elegir cómo usarlo)");
+        registro::escribir(t!(
+            "Agente cerrado: falta el primer inicio (abre WinGestor para elegir cómo usarlo)",
+            "Agent closed: first-time setup is pending (open WinGestor to choose how to use it)"
+        ));
         return;
     }
     // WinRT (notificaciones de Windows). Multihilo: Windows avisa de que se pulsan desde otro hilo.
@@ -150,7 +159,7 @@ fn main() {
         AGENTE.with(|a| *a.borrow_mut() = Some(agente));
         SetTimer(ventana, TEMPORIZADOR, CADA_MS, None);
         escuchar_salida(ventana);
-        registro::escribir(&format!("Agente {VERSION} iniciado"));
+        registro::escribir(&tf!("Agente {VERSION} iniciado", "Agent {VERSION} started"));
         con_agente(Agente::actualizar_texto);
 
         let mut mensaje: MSG = std::mem::zeroed();
@@ -196,7 +205,7 @@ unsafe extern "system" fn procesar(ventana: HWND, mensaje: u32, w: WPARAM, l: LP
             0
         }
         MENSAJE_SALIR => {
-            con_agente(|a| a.salir("cerrado por el instalador"));
+            con_agente(|a| a.salir(t!("cerrado por el instalador", "closed by the installer")));
             0
         }
         MENSAJE_ICONO => {
@@ -264,14 +273,14 @@ impl Agente {
         // Jugando o a pantalla completa: se espera (se vuelve a mirar cada 30 s), sin ventanitas ni instaladores.
         if let Some(motivo) = ocupado::motivo() {
             if self.ocupado.is_none() {
-                registro::escribir(&format!("En espera: {motivo}"));
+                registro::escribir(&tf!("En espera: {motivo}", "Waiting: {motivo}"));
             }
             self.ocupado = Some(motivo);
             self.actualizar_texto();
             return;
         }
         if self.ocupado.take().is_some() {
-            registro::escribir("Fin de la espera: se sigue");
+            registro::escribir(t!("Fin de la espera: se sigue", "Done waiting: resuming"));
         }
 
         let estado = estado::leer();
@@ -312,11 +321,18 @@ impl Agente {
         match Proceso::lanzar(&trabajador::motor(), argumentos, id, &self.canal) {
             Ok(proceso) => {
                 self.comprobacion = Some(proceso);
-                self.texto_vivo = Some("Buscando actualizaciones…".to_owned());
+                self.texto_vivo = Some(t!("Buscando actualizaciones…", "Checking for updates…").to_owned());
             }
             Err(e) => {
-                registro::escribir(&format!("No se pudo lanzar la comprobación ({}): {e}", argumentos.join(" ")));
-                self.avisar("No se pudo buscar actualizaciones", &e.to_string(), true);
+                registro::escribir(&tf!(
+                    "No se pudo lanzar la comprobación ({}): {e}",
+                    "Could not start the check ({}): {e}",
+                    argumentos.join(" ")
+                ));
+                self.avisar(t!(
+                    "No se pudo buscar actualizaciones",
+                    "Could not check for updates"
+                ), &e.to_string(), true);
             }
         }
     }
@@ -326,7 +342,10 @@ impl Agente {
         let id = self.nuevo_id();
         match Proceso::lanzar(exe, &[argumento], id, &self.canal) {
             Ok(proceso) => self.tareas.push(proceso),
-            Err(e) => registro::escribir(&format!("No se pudo abrir WinGestor ({argumento}): {e}")),
+            Err(e) => registro::escribir(&tf!(
+                "No se pudo abrir WinGestor ({argumento}): {e}",
+                "Could not open WinGestor ({argumento}): {e}"
+            )),
         }
     }
 
@@ -362,7 +381,10 @@ impl Agente {
         if notificacion::disponibles() {
             match notificacion::mostrar(self.ventana, titulo, texto) {
                 Ok(()) => return,
-                Err(e) => registro::escribir(&format!("No se pudo mostrar la notificación de Windows ({e}): se usa un globo")),
+                Err(e) => registro::escribir(&tf!(
+                    "No se pudo mostrar la notificación de Windows ({e}): se usa un globo",
+                    "Could not show the Windows notification ({e}): using a balloon instead"
+                )),
             }
         }
         self.icono.globo(titulo, texto, error);
@@ -370,22 +392,22 @@ impl Agente {
 
     fn texto_estado(&self, estado: &estado::Estado) -> String {
         if let Some(motivo) = self.ocupado {
-            return format!("En espera mientras {motivo}");
+            return tf!("En espera mientras {motivo}", "Waiting while {motivo}");
         }
         self.texto_vivo
             .clone()
             .or_else(|| estado.texto.clone())
-            .unwrap_or_else(|| "Primera comprobación en 2 minutos".to_owned())
+            .unwrap_or_else(|| t!("Primera comprobación en 2 minutos", "First check in 2 minutes").to_owned())
     }
 
     fn actualizar_texto(&mut self) {
         let texto = if ajustes::leer().pausado {
-            "WinGestor · en pausa".to_owned()
+            t!("WinGestor · en pausa", "WinGestor · paused").to_owned()
         } else {
             let estado = estado::leer();
             let ultima = estado.ultima_comprobacion.map_or_else(
-                || "Sin comprobar aún".to_owned(),
-                |u| format!("Última comprobación: {}", util::hora_minuto(u)),
+                || t!("Sin comprobar aún", "Not checked yet").to_owned(),
+                |u| tf!("Última comprobación: {}", "Last check: {}", util::hora_minuto(u)),
             );
             format!("WinGestor · {}\n{ultima}", self.texto_estado(&estado))
         };
@@ -398,7 +420,7 @@ impl Agente {
             proceso.enviar("salir");
             proceso.esperar(Duration::from_secs(10));
         }
-        registro::escribir(&format!("Agente {motivo}"));
+        registro::escribir(&tf!("Agente {motivo}", "Agent {motivo}"));
         self.icono.quitar();
         // SAFETY: la ventana es la de este agente.
         unsafe {
@@ -410,79 +432,121 @@ impl Agente {
     // ------------------------------------------------------------------ Menú del icono
 
     fn menu(&self) -> Vec<Entrada<Accion>> {
+        // Se puede haber cambiado desde la ventana.
+        ajustes::fijar_idioma();
         let ajustes = ajustes::leer();
         let estado = estado::leer();
-        let estado_texto = if ajustes.pausado { "En pausa".to_owned() } else { self.texto_estado(&estado) };
+        let estado_texto = if ajustes.pausado { t!(
+            "En pausa",
+            "Paused"
+        ).to_owned() } else { self.texto_estado(&estado) };
 
         let mut menu = vec![
             Entrada::texto(estado_texto, false),
             Entrada::Separador,
-            Entrada::opcion("Abrir WinGestor", Accion::Abrir),
-            Entrada::opcion("Buscar actualizaciones ahora", Accion::BuscarAhora),
+            Entrada::opcion(t!("Abrir WinGestor", "Open WinGestor"), Accion::Abrir),
+            Entrada::opcion(t!("Buscar actualizaciones ahora", "Check for updates now"), Accion::BuscarAhora),
             Entrada::Separador,
             Entrada::Submenu {
-                texto: "Aplicar automáticamente".to_owned(),
+                texto: t!("Aplicar automáticamente", "Apply automatically").to_owned(),
                 hijos: [
-                    ("Solo las seguras", "SafeOnly"),
-                    ("Todo menos versiones mayores", "AllButMajor"),
-                    ("Todo (incluidas versiones mayores)", "Everything"),
+                    (t!("Solo las seguras", "Safe updates only"), "SafeOnly"),
+                    (t!("Todo menos versiones mayores", "Everything except major versions"), "AllButMajor"),
+                    (t!("Todo (incluidas versiones mayores)", "Everything (including major versions)"), "Everything"),
                 ]
                 .into_iter()
                 .map(|(texto, valor)| Entrada::casilla(texto, ajustes.aplicar == valor, Accion::Aplicar(texto, valor)))
                 .collect(),
             },
             Entrada::Submenu {
-                texto: "Comprobar cada".to_owned(),
-                hijos: [("1 hora", 60), ("6 horas", 360), ("24 horas", 1440)]
+                texto: t!("Comprobar cada", "Check every").to_owned(),
+                hijos: [(t!(
+                    "1 hora",
+                    "1 hour"
+                ), 60), (t!("6 horas", "6 hours"), 360), (t!("24 horas", "24 hours"), 1440)]
                     .into_iter()
                     .map(|(texto, minutos)| {
                         Entrada::casilla(texto, ajustes.intervalo_minutos == minutos, Accion::Intervalo(texto, minutos))
                     })
                     .collect(),
             },
-            Entrada::casilla("Pausar actualizaciones automáticas", ajustes.pausado, Accion::Pausar),
-            Entrada::casilla("Iniciar con Windows", ajustes::arranca_con_windows(), Accion::Arranque),
+            Entrada::casilla(t!(
+                "Pausar actualizaciones automáticas",
+                "Pause automatic updates"
+            ), ajustes.pausado, Accion::Pausar),
+            Entrada::casilla(t!(
+                "Iniciar con Windows",
+                "Start with Windows"
+            ), ajustes::arranca_con_windows(), Accion::Arranque),
         ];
 
+        let elegido = ajustes::idioma();
+        menu.push(Entrada::Submenu {
+            texto: t!("Idioma (Language)", "Language (Idioma)").to_owned(),
+            hijos: [
+                (t!("Automático (el de Windows)", "Automatic (same as Windows)"), None),
+                ("Español", Some("es")),
+                ("English", Some("en")),
+            ]
+            .into_iter()
+            .map(|(texto, valor)| Entrada::casilla(texto, elegido.as_deref() == valor, Accion::Idioma(texto, valor)))
+            .collect(),
+        });
+
         if ajustes::servicio_instalado() {
-            menu.push(Entrada::texto("Servicio de WinGestor instalado (todo el equipo sin UAC)", true));
+            menu.push(Entrada::texto(t!(
+                "Servicio de WinGestor instalado (todo el equipo sin UAC)",
+                "WinGestor service installed (all-users programs without UAC)"
+            ), true));
         } else if util::carpeta_programa().join("WinGestor.Servicio.msi").is_file() {
             menu.push(Entrada::opcion(
-                "Instalar el servicio (actualizar todo el equipo sin UAC)…",
+                t!(
+                    "Instalar el servicio (actualizar todo el equipo sin UAC)…",
+                    "Install the service (update all-users programs without UAC)…"
+                ),
                 Accion::InstalarServicio,
             ));
         }
         let ia = match ajustes.proveedor_ia.as_str() {
             "ClaudeCode" => Some("Claude Code"),
-            "Anthropic" => Some("API de Anthropic"),
-            "OpenAiCompatible" => Some("compatible con OpenAI"),
+            "Anthropic" => Some(t!("API de Anthropic", "Anthropic API")),
+            "OpenAiCompatible" => Some(t!("compatible con OpenAI", "OpenAI-compatible")),
             _ => None,
         };
         menu.push(Entrada::opcion(
-            ia.map_or_else(|| "Revisión con IA de las versiones mayores…".to_owned(), |p| format!("Revisión con IA: {p}…")),
+            ia.map_or_else(|| t!(
+                "Revisión con IA de las versiones mayores…",
+                "AI review of major versions…"
+            ).to_owned(), |p| tf!("Revisión con IA: {p}…", "AI review: {p}…")),
             Accion::AjustesIa,
         ));
-        menu.push(Entrada::opcion("Historial", Accion::Historial));
+        menu.push(Entrada::opcion(t!("Historial", "History"), Accion::Historial));
 
         menu.push(Entrada::Separador);
         menu.push(Entrada::texto(format!("WinGestor {VERSION}"), false));
         if let Some(version) = &estado.app_nueva {
-            menu.push(Entrada::opcion(format!("Instalar WinGestor {version}"), Accion::InstalarVersion));
+            menu.push(Entrada::opcion(tf!(
+                "Instalar WinGestor {version}",
+                "Install WinGestor {version}"
+            ), Accion::InstalarVersion));
         } else if estado.hay_repositorio {
-            menu.push(Entrada::opcion("Buscar versión nueva de WinGestor", Accion::BuscarVersion));
+            menu.push(Entrada::opcion(t!(
+                "Buscar versión nueva de WinGestor",
+                "Check for a new version of WinGestor"
+            ), Accion::BuscarVersion));
         }
         menu.push(Entrada::casilla(
-            "Actualizar WinGestor automáticamente",
+            t!("Actualizar WinGestor automáticamente", "Update WinGestor automatically"),
             ajustes.actualizar_app,
             Accion::ActualizarApp,
         ));
         menu.push(Entrada::casilla(
-            "Consultar vulnerabilidades en OSV.dev (pip y npm)",
+            t!("Consultar vulnerabilidades en OSV.dev (pip y npm)", "Check vulnerabilities on OSV.dev (pip and npm)"),
             ajustes.vulnerabilidades,
             Accion::Vulnerabilidades,
         ));
         menu.push(Entrada::Separador);
-        menu.push(Entrada::opcion("Salir", Accion::Salir));
+        menu.push(Entrada::opcion(t!("Salir", "Exit"), Accion::Salir));
         menu
     }
 
@@ -507,11 +571,15 @@ impl Agente {
             }
             Accion::Pausar => {
                 ajustes::cambiar("Paused", Value::from(!ajustes::leer().pausado));
-                self.anotar("Pausar actualizaciones automáticas");
+                self.anotar(t!("Pausar actualizaciones automáticas", "Pause automatic updates"));
             }
             Accion::Arranque => {
                 ajustes::fijar_arranque(!ajustes::arranca_con_windows());
-                self.anotar("Iniciar con Windows");
+                self.anotar(t!("Iniciar con Windows", "Start with Windows"));
+            }
+            Accion::Idioma(texto, valor) => {
+                ajustes::elegir_idioma(valor);
+                self.anotar(texto);
             }
             Accion::InstalarServicio => self.lanzar_tarea(&trabajador::motor(), "--instalar-servicio"),
             Accion::AjustesIa => self.lanzar_tarea(&trabajador::wingestor(), "--ajustes-ia"),
@@ -522,19 +590,19 @@ impl Agente {
             Accion::BuscarVersion => self.ordenar_o_lanzar("buscar-version", &["--comprobar", "--buscar-version"]),
             Accion::ActualizarApp => {
                 ajustes::cambiar("AutoUpdateApp", Value::from(!ajustes::leer().actualizar_app));
-                self.anotar("Actualizar WinGestor automáticamente");
+                self.anotar(t!("Actualizar WinGestor automáticamente", "Update WinGestor automatically"));
             }
             Accion::Vulnerabilidades => {
                 ajustes::cambiar(ajustes::VULNERABILIDADES, Value::from(!ajustes::leer().vulnerabilidades));
-                self.anotar("Consultar vulnerabilidades en OSV.dev");
+                self.anotar(t!("Consultar vulnerabilidades en OSV.dev", "Check vulnerabilities on OSV.dev"));
             }
-            Accion::Salir => self.salir("cerrado por el usuario"),
+            Accion::Salir => self.salir(t!("cerrado por el usuario", "closed by the user")),
         }
     }
 
     /// Como el agente de siempre: cada cambio de configuración queda en el registro.
     fn anotar(&mut self, opcion: &str) {
-        registro::escribir(&format!("Configuración: {opcion}"));
+        registro::escribir(&tf!("Configuración: {opcion}", "Settings: {opcion}"));
         self.actualizar_texto();
     }
 }

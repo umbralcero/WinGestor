@@ -2,17 +2,23 @@
 
 use serde::Deserialize;
 
-pub const TODAS: &str = "Todas las fuentes";
-pub const FUENTES: [&str; 8] = [
-    TODAS,
-    "winget",
-    "Registro",
-    "Microsoft Store",
-    "pip",
-    "pip (venv)",
-    "npm",
-    "PowerShell",
-];
+/// Las del filtro, en el orden en que se ven; la primera, sin filtrar.
+pub fn fuentes() -> [&'static str; 8] {
+    [
+        todas(),
+        "winget",
+        t!("Registro", "Registry"),
+        "Microsoft Store",
+        "pip",
+        "pip (venv)",
+        "npm",
+        "PowerShell",
+    ]
+}
+
+pub fn todas() -> &'static str {
+    t!("Todas las fuentes", "All sources")
+}
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
@@ -90,7 +96,7 @@ impl Paquete {
             "PipVenv" => "pip (venv)",
             "Npm" => "npm",
             "PowerShell" => "PowerShell",
-            _ => "Registro",
+            _ => t!("Registro", "Registry"),
         }
     }
 
@@ -100,18 +106,18 @@ impl Paquete {
         }
         let mayor = self.mayor();
         let texto = if self.bloqueada() {
-            "⛔ Bloqueada".to_owned()
+            t!("⛔ Bloqueada", "⛔ Blocked").to_owned()
         } else {
             match (self.veredicto.as_deref(), mayor) {
-                (Some("Segura"), true) => "🤖 Mayor: segura (IA)".to_owned(),
-                (Some("Segura"), false) => "🤖 Segura (IA)".to_owned(),
-                (Some("Revisar"), true) => "🤖 Mayor: revisar (IA)".to_owned(),
-                (Some("Revisar"), false) => "🤖 Revisar (IA)".to_owned(),
-                (Some("No"), true) => "🤖 Mayor: no (IA)".to_owned(),
-                (Some("No"), false) => "🤖 No (IA)".to_owned(),
-                (_, true) => "⚠️ Versión mayor".to_owned(),
-                _ if self.parcial() => format!("🔶 Hasta {}", self.destino()),
-                _ => "✅ Segura".to_owned(),
+                (Some("Segura"), true) => t!("🤖 Mayor: segura (IA)", "🤖 Major: safe (AI)").to_owned(),
+                (Some("Segura"), false) => t!("🤖 Segura (IA)", "🤖 Safe (AI)").to_owned(),
+                (Some("Revisar"), true) => t!("🤖 Mayor: revisar (IA)", "🤖 Major: review (AI)").to_owned(),
+                (Some("Revisar"), false) => t!("🤖 Revisar (IA)", "🤖 Review (AI)").to_owned(),
+                (Some("No"), true) => t!("🤖 Mayor: no (IA)", "🤖 Major: no (AI)").to_owned(),
+                (Some("No"), false) => t!("🤖 No (IA)", "🤖 No (AI)").to_owned(),
+                (_, true) => t!("⚠️ Versión mayor", "⚠️ Major version").to_owned(),
+                _ if self.parcial() => tf!("🔶 Hasta {}", "🔶 Up to {}", self.destino()),
+                _ => t!("✅ Segura", "✅ Safe").to_owned(),
             }
         };
         if self.vulnerabilidades.is_empty() {
@@ -125,22 +131,20 @@ impl Paquete {
     pub fn explicacion(&self) -> Option<String> {
         let mut partes = Vec::new();
         if !self.vulnerabilidades.is_empty() {
-            partes.push(format!(
-                "🛡️ Corrige vulnerabilidades: {}",
+            partes.push(tf!(
+                "🛡️ Corrige vulnerabilidades: {}", "🛡️ Fixes vulnerabilities: {}",
                 self.vulnerabilidades.join(", ")
             ));
         }
         partes.extend(self.nota.clone().filter(|n| !n.trim().is_empty()));
-        partes.extend(self.motivo_ia.as_ref().map(|m| format!("IA: {m}")));
+        partes.extend(self.motivo_ia.as_ref().map(|m| tf!("IA: {m}", "AI: {m}")));
         (!partes.is_empty()).then(|| partes.join("\n\n"))
     }
 
     pub fn tamano(&self) -> String {
         let decimales = |v: f64, n: usize| {
             let t = format!("{v:.n$}");
-            t.trim_end_matches('0')
-                .trim_end_matches('.')
-                .replace('.', ",")
+            crate::idioma::decimales(t.trim_end_matches('0').trim_end_matches('.').to_owned())
         };
         match self.tamano_kb {
             None | Some(0) => String::new(),
@@ -177,7 +181,7 @@ impl Paquete {
         if solo_actualizables && !self.hay_actualizacion() {
             return false;
         }
-        if fuente != TODAS && self.nombre_fuente() != fuente {
+        if fuente != todas() && self.nombre_fuente() != fuente {
             return false;
         }
         let texto = texto.trim().to_lowercase();
@@ -315,11 +319,11 @@ mod pruebas {
     #[test]
     fn filtra_y_ordena() {
         let l = lista();
-        assert_eq!(visibles(&l, "", TODAS, false, 0, false), [1, 2, 3, 0]);
-        assert_eq!(visibles(&l, "", TODAS, false, 0, true), [0, 3, 2, 1]);
-        assert_eq!(visibles(&l, " foo ", TODAS, false, 0, false), [1, 3]);
+        assert_eq!(visibles(&l, "", todas(), false, 0, false), [1, 2, 3, 0]);
+        assert_eq!(visibles(&l, "", todas(), false, 0, true), [0, 3, 2, 1]);
+        assert_eq!(visibles(&l, " foo ", todas(), false, 0, false), [1, 3]);
         assert_eq!(visibles(&l, "", "pip", false, 0, false), [0]);
-        assert_eq!(visibles(&l, "", TODAS, true, 3, true), [2, 1, 0]);
-        assert_eq!(visibles(&l, "", TODAS, false, 5, true)[0], 1);
+        assert_eq!(visibles(&l, "", todas(), true, 3, true), [2, 1, 0]);
+        assert_eq!(visibles(&l, "", todas(), false, 5, true)[0], 1);
     }
 }

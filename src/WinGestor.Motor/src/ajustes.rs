@@ -115,6 +115,8 @@ pub struct Ajustes {
     /// Consultar en OSV.dev las vulnerabilidades de los módulos de pip y npm.
     pub check_vulnerabilities: bool,
     pub ai: Ia,
+    /// "es", "en" o, si no se ha elegido, el de Windows.
+    pub language: Option<String>,
 }
 
 impl Default for Ajustes {
@@ -126,6 +128,7 @@ impl Default for Ajustes {
             auto_update_app: true,
             check_vulnerabilities: true,
             ai: Ia::default(),
+            language: None,
         }
     }
 }
@@ -199,6 +202,11 @@ mod pruebas {
         assert!(a.check_vulnerabilities, "sin el campo, activado");
         let a: Ajustes = serde_json::from_str(r#"{"CheckVulnerabilities":false}"#).unwrap();
         assert!(!a.check_vulnerabilities);
+        assert!(a.language.is_none());
+        let a: Ajustes = serde_json::from_str(r#"{"Language":null}"#).unwrap();
+        assert!(a.language.is_none());
+        let a: Ajustes = serde_json::from_str(r#"{"Language":"en"}"#).unwrap();
+        assert_eq!(a.language.as_deref(), Some("en"));
     }
 
     #[test]

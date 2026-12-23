@@ -128,7 +128,7 @@ pub fn miles(n: i64) -> String {
     let mut texto = String::new();
     for (i, c) in cifras.chars().enumerate() {
         if i > 0 && (cifras.len() - i).is_multiple_of(3) {
-            texto.push('.');
+            texto.push(if crate::idioma::ingles() { ',' } else { '.' });
         }
         texto.push(c);
     }

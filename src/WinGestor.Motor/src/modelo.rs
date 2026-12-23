@@ -27,7 +27,7 @@ impl Fuente {
         Fuente::PowerShell,
     ];
 
-    /// Nombre que se muestra (también lo guardan el registro y los estados).
+    /// Nombre fijo: forma parte de las claves que se guardan, no se traduce.
     pub fn nombre(self) -> &'static str {
         match self {
             Fuente::Winget => "winget",
@@ -37,6 +37,14 @@ impl Fuente {
             Fuente::PipVenv => "pip (venv)",
             Fuente::Npm => "npm",
             Fuente::PowerShell => "PowerShell",
+        }
+    }
+
+    /// Nombre que se muestra.
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            Fuente::Registro => t!("Registro", "Registry"),
+            _ => self.nombre(),
         }
     }
 }
@@ -139,31 +147,35 @@ impl Paquete {
         };
         let mayor = self.seguridad == Seguridad::Mayor;
         let base = if self.seguridad == Seguridad::Bloqueada {
-            "⛔ Bloqueada".to_owned()
+            t!("⛔ Bloqueada", "⛔ Blocked").to_owned()
         } else {
             match self.veredicto {
                 Some(Veredicto::Segura) => if mayor {
-                    "🤖 Mayor: segura (IA)"
+                    t!("🤖 Mayor: segura (IA)", "🤖 Major: safe (AI)")
                 } else {
-                    "🤖 Segura (IA)"
+                    t!("🤖 Segura (IA)", "🤖 Safe (AI)")
                 }
                 .to_owned(),
                 Some(Veredicto::Revisar) => if mayor {
-                    "🤖 Mayor: revisar (IA)"
+                    t!("🤖 Mayor: revisar (IA)", "🤖 Major: review (AI)")
                 } else {
-                    "🤖 Revisar (IA)"
+                    t!("🤖 Revisar (IA)", "🤖 Review (AI)")
                 }
                 .to_owned(),
                 Some(Veredicto::No) => if mayor {
-                    "🤖 Mayor: no (IA)"
+                    t!("🤖 Mayor: no (IA)", "🤖 Major: no (AI)")
                 } else {
-                    "🤖 No (IA)"
+                    t!("🤖 No (IA)", "🤖 No (AI)")
                 }
                 .to_owned(),
                 None => match self.seguridad {
-                    Seguridad::Segura => "✅ Segura".to_owned(),
-                    Seguridad::Mayor => "⚠️ Versión mayor".to_owned(),
-                    _ => format!("🔶 Hasta {}", self.destino().unwrap_or_default()),
+                    Seguridad::Segura => t!("✅ Segura", "✅ Safe").to_owned(),
+                    Seguridad::Mayor => t!("⚠️ Versión mayor", "⚠️ Major version").to_owned(),
+                    _ => tf!(
+                        "🔶 Hasta {}",
+                        "🔶 Up to {}",
+                        self.destino().unwrap_or_default()
+                    ),
                 },
             }
         };

@@ -55,8 +55,12 @@ fn ultimas_versiones(json: &str) -> HashMap<String, String> {
 }
 
 fn leer(json: &str, ultimas: &HashMap<String, String>) -> Result<Vec<Paquete>, String> {
-    let raiz: Value =
-        serde_json::from_str(json).map_err(|e| format!("respuesta inesperada de npm: {e}"))?;
+    let raiz: Value = serde_json::from_str(json).map_err(|e| {
+        tf!(
+            "respuesta inesperada de npm: {e}",
+            "unexpected response from npm: {e}"
+        )
+    })?;
     let Some(Value::Object(dependencias)) = raiz.get("dependencies") else {
         return Ok(Vec::new());
     };
@@ -80,7 +84,11 @@ fn leer(json: &str, ultimas: &HashMap<String, String>) -> Result<Vec<Paquete>, S
                     Seguridad::Segura
                 },
                 nota: mayor.then(|| {
-                    "Cambio de versión mayor: puede tener cambios incompatibles.".to_owned()
+                    t!(
+                        "Cambio de versión mayor: puede tener cambios incompatibles.",
+                        "Major version change: it may contain breaking changes."
+                    )
+                    .to_owned()
                 }),
                 fuente: Some(Fuente::Npm),
                 desinstalable: true,
@@ -96,13 +104,20 @@ pub fn actualizar(paquetes: &[Paquete], progreso: &dyn Fn(&str)) -> Vec<String> 
     let Some(npm) = npm() else {
         return paquetes
             .iter()
-            .map(|p| format!("{} (no se encontró npm)", p.nombre))
+            .map(|p| {
+                tf!(
+                    "{} (no se encontró npm)",
+                    "{} (npm was not found)",
+                    p.nombre
+                )
+            })
             .collect();
     };
     let mut fallos = Vec::new();
     for (n, p) in paquetes.iter().enumerate() {
-        progreso(&format!(
+        progreso(&tf!(
             "npm: actualizando {}/{}: {} {} → {}…",
+            "npm: updating {}/{}: {} {} → {}…",
             n + 1,
             paquetes.len(),
             p.nombre,

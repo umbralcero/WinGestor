@@ -1,6 +1,10 @@
 //! La ventana de WinGestor. El trabajo de verdad lo hace el motor (WinGestor.Motor.exe); aquí solo se ve y se manda.
 #![windows_subsystem = "windows"]
 
+// El primero: los demás usan sus macros.
+#[macro_use]
+#[path = "../../WinGestor.Motor/src/idioma.rs"]
+mod idioma;
 mod accesible;
 mod ajustes_ia;
 mod campo;
@@ -33,6 +37,7 @@ mod util;
 
 fn main() {
     registro::anotar_fallos();
+    ajustes::fijar_idioma();
     // La accesibilidad necesita que COM trabaje en el hilo de la ventana.
     // SAFETY: primera llamada a COM de este hilo.
     let _ = unsafe {
@@ -49,8 +54,12 @@ fn main() {
     match abierta {
         Ok(_) => marco::atender(),
         Err(e) => {
-            registro::escribir(&format!("No se pudo abrir la ventana: {e}"));
-            let texto = util::ancho(format!("No se pudo abrir la ventana: {}", e.message()));
+            registro::escribir(&tf!("No se pudo abrir la ventana: {e}", "Could not open the window: {e}"));
+            let texto = util::ancho(tf!(
+                "No se pudo abrir la ventana: {}",
+                "Could not open the window: {}",
+                e.message()
+            ));
             // SAFETY: cadena terminada en cero.
             unsafe {
                 windows::Win32::UI::WindowsAndMessaging::MessageBoxW(

@@ -9,8 +9,15 @@ use crate::modelo::{Fuente, Paquete, Seguridad, version};
 use crate::procesos;
 use crate::{servicio, versiones};
 
-const SIN_MODULO: &str = "Falta el módulo de PowerShell Microsoft.WinGet.Client. \
-     Instálalo con: Install-PSResource Microsoft.WinGet.Client -Scope CurrentUser";
+fn sin_modulo() -> String {
+    format!(
+        "{} Install-PSResource Microsoft.WinGet.Client -Scope CurrentUser",
+        t!(
+            "Falta el módulo de PowerShell Microsoft.WinGet.Client. Instálalo con:",
+            "The PowerShell module Microsoft.WinGet.Client is missing. Install it with:"
+        )
+    )
+}
 
 /// WinGestor en el catálogo de winget. No se gestiona a sí mismo desde la lista: se actualiza con `app.rs`, que
 /// vuelve a abrir lo que estaba abierto.
@@ -46,7 +53,7 @@ ConvertTo-Json -InputObject @($items) -Compress
 "#;
     let salida = procesos::powershell(SCRIPT, procesos::CONSULTA)?;
     if salida.salida.trim() == "NO_MODULE" {
-        return Err(SIN_MODULO.to_owned());
+        return Err(sin_modulo());
     }
     if !salida.exito() {
         return Err(salida.resumen_error());
@@ -55,8 +62,12 @@ ConvertTo-Json -InputObject @($items) -Compress
 }
 
 fn leer(json: &str) -> Result<Vec<Paquete>, String> {
-    let elementos: Vec<Elemento> = serde_json::from_str(json.trim())
-        .map_err(|e| format!("respuesta inesperada de winget: {e}"))?;
+    let elementos: Vec<Elemento> = serde_json::from_str(json.trim()).map_err(|e| {
+        tf!(
+            "respuesta inesperada de winget: {e}",
+            "unexpected response from winget: {e}"
+        )
+    })?;
     Ok(elementos
         .into_iter()
         .filter(|e| !e.id.eq_ignore_ascii_case(PROPIO))
@@ -78,7 +89,11 @@ fn leer(json: &str) -> Result<Vec<Paquete>, String> {
                     Seguridad::Segura
                 },
                 nota: mayor.then(|| {
-                    "Cambio de versión mayor: puede cambiar cómo funciona el programa.".to_owned()
+                    t!(
+                        "Cambio de versión mayor: puede cambiar cómo funciona el programa.",
+                        "Major version change: the program may work differently."
+                    )
+                    .to_owned()
                 }),
                 ..Default::default()
             }
@@ -132,7 +147,12 @@ pub fn buscar(texto: &str) -> Result<Vec<Encontrado>, String> {
     if !salida.exito() {
         return Err(salida.resumen_error());
     }
-    serde_json::from_str(salida.salida.trim()).map_err(|e| format!("respuesta inesperada de winget: {e}"))
+    serde_json::from_str(salida.salida.trim()).map_err(|e| {
+        tf!(
+            "respuesta inesperada de winget: {e}",
+            "unexpected response from winget: {e}"
+        )
+    })
 }
 
 /// Con permisos de administrador se usa la copia del módulo de winget instalada para todos los usuarios, en Program
@@ -164,12 +184,14 @@ Import-Module $ruta
             MODULO_DE_EQUIPO.store(true, Ordering::SeqCst);
             None
         }
-        Ok(s) => Some(format!(
+        Ok(s) => Some(tf!(
             "no se pudo preparar el módulo de winget para administradores: {}",
+            "could not prepare the winget module for administrators: {}",
             s.resumen_error()
         )),
-        Err(e) => Some(format!(
-            "no se pudo preparar el módulo de winget para administradores: {e}"
+        Err(e) => Some(tf!(
+            "no se pudo preparar el módulo de winget para administradores: {e}",
+            "could not prepare the winget module for administrators: {e}"
         )),
     }
 }
@@ -207,11 +229,18 @@ pub fn actualizar(
         let p = &mut paquetes[i];
         let como = match (admin, usar_servicio) {
             (false, _) => "…",
-            (true, true) => " (con el servicio de WinGestor)…",
-            (true, false) => " (con permisos de administrador)…",
+            (true, true) => t!(
+                " (con el servicio de WinGestor)…",
+                " (with the WinGestor service)…"
+            ),
+            (true, false) => t!(
+                " (con permisos de administrador)…",
+                " (with administrator permission)…"
+            ),
         };
-        progreso(&format!(
+        progreso(&tf!(
             "winget: actualizando {}/{total}: {} {} → {}{como}",
+            "winget: updating {}/{total}: {} {} → {}{como}",
             n + 1,
             p.nombre,
             p.version.as_deref().unwrap_or_default(),
@@ -242,7 +271,13 @@ pub fn actualizar(
     if hay_equipo && !usar_servicio && !usar_elevado {
         // Sin servicio ni ayudante: no se actualizan, para no lanzar un aviso de UAC por cada programa.
         fallos.extend(paquetes.iter().filter(|p| de_equipo(p)).map(|p| {
-            format!("{} (instalado para todo el equipo: necesita permisos de administrador y {sin_elevado})", p.nombre)
+            tf!(
+                "{} (instalado para todo el equipo: necesita permisos de administrador y \
+                 {sin_elevado})",
+                "{} (installed for all users: administrator permission is needed and \
+                 {sin_elevado})",
+                p.nombre
+            )
         }));
     }
     fallos
@@ -261,7 +296,7 @@ pub fn instalar_version(id: &str, origen: &str, version: &str) -> Result<(), Str
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || ".+_-".contains(c));
     if !valida {
-        return Err("versión no válida".to_owned());
+        return Err(t!("versión no válida", "invalid version").to_owned());
     }
     orden_winget(
         "Install-WinGetPackage",
@@ -269,8 +304,9 @@ pub fn instalar_version(id: &str, origen: &str, version: &str) -> Result<(), Str
         origen,
         &format!("-Version {} -Force", procesos::ps_comillas(version)),
         &format!(
-            "if (-not (Get-WinGetPackage -Id {} -MatchOption Equals)) {{ throw 'no está instalado' }}",
-            procesos::ps_comillas(id)
+            "if (-not (Get-WinGetPackage -Id {} -MatchOption Equals)) {{ throw '{}' }}",
+            procesos::ps_comillas(id),
+            t!("no está instalado", "it is not installed")
         ),
     )
 }
@@ -308,8 +344,12 @@ fn orden_winget(
     if !salida.exito() {
         return Err(salida.resumen_error());
     }
-    let r: ResultadoOrden = serde_json::from_str(salida.salida.trim())
-        .map_err(|e| format!("respuesta inesperada de winget: {e}"))?;
+    let r: ResultadoOrden = serde_json::from_str(salida.salida.trim()).map_err(|e| {
+        tf!(
+            "respuesta inesperada de winget: {e}",
+            "unexpected response from winget: {e}"
+        )
+    })?;
     if r.status == "Ok" {
         Ok(())
     } else {
@@ -324,9 +364,11 @@ fn describir_error(r: &ResultadoOrden) -> String {
     }
     let codigo = format!("0x{:08X}", r.h_result as i32 as u32);
     if r.h_result == INSTALADOR_FALLO {
-        return format!(
-            "el instalador terminó con el código {}. Suele pasar cuando el programa está abierto o si se rechaza el \
-             aviso de permisos de Windows ({codigo})",
+        return tf!(
+            "el instalador terminó con el código {}. Suele pasar cuando el programa está abierto \
+             o si se rechaza el aviso de permisos de Windows ({codigo})",
+            "the installer exited with code {}. This usually happens when the program is open or \
+             the Windows permission prompt is declined ({codigo})",
             r.installer_error_code
                 .map_or_else(String::new, |c| c.to_string())
         );

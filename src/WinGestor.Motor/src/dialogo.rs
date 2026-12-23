@@ -44,12 +44,14 @@ pub const DESMARCADAS: Duration = Duration::from_secs(3600);
 pub static CERRAR: AtomicBool = AtomicBool::new(false);
 
 const ID_AHORA: usize = 100;
-const ID_POSPONER: [(usize, &str); 4] = [
-    (101, "En 15 min"),
-    (102, "En 1 hora"),
-    (103, "En 4 horas"),
-    (104, "Mañana"),
-];
+fn posponer() -> [(usize, &'static str); 4] {
+    [
+        (101, t!("En 15 min", "In 15 min")),
+        (102, t!("En 1 hora", "In 1 hour")),
+        (103, t!("En 4 horas", "In 4 hours")),
+        (104, t!("Mañana", "Tomorrow")),
+    ]
+}
 const ID_CASILLA: usize = 200;
 const TEMPORIZADOR: usize = 1;
 
@@ -57,7 +59,7 @@ fn nombres(lista: &[String]) -> String {
     match lista {
         [] => String::new(),
         [uno] => uno.clone(),
-        [resto @ .., ultimo] => format!("{} y {ultimo}", resto.join(", ")),
+        [resto @ .., ultimo] => tf!("{} y {ultimo}", "{} and {ultimo}", resto.join(", ")),
     }
 }
 
@@ -76,26 +78,34 @@ fn a_cerrar(p: &Pregunta) -> Vec<String> {
 pub fn textos(preguntas: &[Pregunta]) -> (String, String, Vec<String>) {
     if let [p] = preguntas {
         let cuerpo = if p.vinculados.is_empty() {
-            format!(
-                "Versión {} → {}. Para instalarla hay que cerrar {} (también si está junto al reloj); se volverá a abrir \
-                 sola al terminar. No se reinicia el equipo.",
-                p.version, p.destino, p.nombre
+            tf!(
+                "Versión {} → {}. Para instalarla hay que cerrar {} (también si está junto al \
+                 reloj); se volverá a abrir sola al terminar. No se reinicia el equipo.",
+                "Version {} → {}. To install it, {} must be closed (even if it is next to the \
+                 clock); it will open again when finished. Your PC will not restart.",
+                p.version,
+                p.destino,
+                p.nombre
             )
         } else {
-            format!(
-                "Versión {} → {}. No se puede instalar mientras {} {} abiertos archivos de {}{}. Hay que cerrar {} \
-                 (también si están junto al reloj); se volverán a abrir solos al terminar. No se reinicia el equipo.",
+            tf!(
+                "Versión {} → {}. No se puede instalar mientras {} {} abiertos archivos de {}{}. \
+                 Hay que cerrar {} (también si están junto al reloj); se volverán a abrir solos \
+                 al terminar. No se reinicia el equipo.",
+                "Version {} → {}. It cannot be installed while {} {} open files from {}{}. You \
+                 need to close {} (even if they are next to the clock); they will open again when \
+                 finished. Your PC will not restart.",
                 p.version,
                 p.destino,
                 nombres(&p.vinculados),
                 if p.vinculados.len() == 1 {
-                    "tiene"
+                    t!("tiene", "has")
                 } else {
-                    "tienen"
+                    t!("tienen", "have")
                 },
                 p.nombre,
                 if p.el_mismo {
-                    format!(" y {} está abierto", p.nombre)
+                    tf!(" y {} está abierto", " and {} is open", p.nombre)
                 } else {
                     String::new()
                 },
@@ -103,7 +113,7 @@ pub fn textos(preguntas: &[Pregunta]) -> (String, String, Vec<String>) {
             )
         };
         return (
-            format!("{} tiene una actualización", p.nombre),
+            tf!("{} tiene una actualización", "{} has an update", p.nombre),
             cuerpo,
             Vec::new(),
         );
@@ -113,8 +123,9 @@ pub fn textos(preguntas: &[Pregunta]) -> (String, String, Vec<String>) {
         .map(|p| {
             let mut t = format!("{}: {} → {}", p.nombre, p.version, p.destino);
             if !p.vinculados.is_empty() {
-                t.push_str(&format!(
+                t.push_str(&tf!(
                     " (cierra también {}, que usan sus archivos)",
+                    " (also closes {}, which are using its files)",
                     nombres(&p.vinculados)
                 ));
             }
@@ -122,10 +133,20 @@ pub fn textos(preguntas: &[Pregunta]) -> (String, String, Vec<String>) {
         })
         .collect();
     (
-        format!("{} aplicaciones abiertas tienen actualizaciones", preguntas.len()),
-        "Para instalarlas hay que cerrar las aplicaciones marcadas (también si están junto al reloj); se volverán a \
-         abrir solas al terminar. Las desmarcadas se recordarán en 1 hora. No se reinicia el equipo."
-            .to_owned(),
+        tf!(
+            "{} aplicaciones abiertas tienen actualizaciones",
+            "{} open apps have updates",
+            preguntas.len()
+        ),
+        t!(
+            "Para instalarlas hay que cerrar las aplicaciones marcadas (también si están junto al \
+             reloj); se volverán a abrir solas al terminar. Las desmarcadas se recordarán en 1 \
+             hora. No se reinicia el equipo.",
+            "To install them, the checked apps must be closed (even if they are next to the \
+             clock); they will open again when finished. You will be reminded about the unchecked \
+             ones in 1 hour. Your PC will not restart."
+        )
+        .to_owned(),
         casillas,
     )
 }
@@ -133,24 +154,36 @@ pub fn textos(preguntas: &[Pregunta]) -> (String, String, Vec<String>) {
 /// Texto del botón principal según lo marcado.
 pub fn texto_boton(preguntas: &[Pregunta], marcadas: &[usize]) -> String {
     match marcadas {
-        [] => "Marca alguna aplicación para reiniciarla".to_owned(),
-        _ if marcadas.len() == preguntas.len() && preguntas.len() > 1 => {
-            "Reiniciar las aplicaciones y actualizar".to_owned()
-        }
+        [] => t!(
+            "Marca alguna aplicación para reiniciarla",
+            "Check an app to restart it"
+        )
+        .to_owned(),
+        _ if marcadas.len() == preguntas.len() && preguntas.len() > 1 => t!(
+            "Reiniciar las aplicaciones y actualizar",
+            "Restart the apps and update"
+        )
+        .to_owned(),
         [i] => {
             let p = &preguntas[*i];
             if p.vinculados.is_empty() {
-                format!("Reiniciar {} y actualizar", p.nombre)
+                tf!(
+                    "Reiniciar {} y actualizar",
+                    "Restart {} and update",
+                    p.nombre
+                )
             } else {
-                format!(
+                tf!(
                     "Reiniciar {} y actualizar {}",
+                    "Restart {} and update {}",
                     nombres(&a_cerrar(p)),
                     p.nombre
                 )
             }
         }
-        _ => format!(
+        _ => tf!(
             "Reiniciar las {} aplicaciones marcadas y actualizar",
+            "Restart the {} checked apps and update",
             marcadas.len()
         ),
     }
@@ -305,7 +338,11 @@ pub fn preguntar(preguntas: Vec<Pregunta>) -> Eleccion {
         let ventana = CreateWindowExW(
             estilo_ex,
             clase.as_ptr(),
-            ancho("WinGestor · actualización pendiente").as_ptr(),
+            ancho(t!(
+                "WinGestor · actualización pendiente",
+                "WinGestor · update pending"
+            ))
+            .as_ptr(),
             estilo,
             area.right - an - e(16),
             area.bottom - al - e(16),
@@ -402,7 +439,7 @@ pub fn preguntar(preguntas: Vec<Pregunta>) -> Eleccion {
         (*estado).actualizar_boton();
         control(
             "STATIC",
-            "O recordármelo:",
+            t!("O recordármelo:", "Or remind me:"),
             SS_NOPREFIX,
             margen,
             pos_recordar,
@@ -413,7 +450,7 @@ pub fn preguntar(preguntas: Vec<Pregunta>) -> Eleccion {
         );
         let hueco = e(6);
         let ancho_boton = (ancho_util - 3 * hueco) / 4;
-        for (n, (id, texto)) in ID_POSPONER.iter().enumerate() {
+        for (n, (id, texto)) in posponer().iter().enumerate() {
             control(
                 "BUTTON",
                 texto,
@@ -500,7 +537,7 @@ unsafe extern "system" fn procedimiento(
                         });
                         DestroyWindow(ventana);
                     }
-                } else if let Some(n) = ID_POSPONER.iter().position(|(i, _)| *i == id) {
+                } else if let Some(n) = posponer().iter().position(|(i, _)| *i == id) {
                     let espera = match n {
                         0 => Duration::from_secs(15 * 60),
                         1 => Duration::from_secs(3600),
@@ -578,6 +615,23 @@ mod pruebas {
             texto_boton(&obs, &[0]),
             "Reiniciar Slack y Ollama y actualizar OBS Studio"
         );
+    }
+
+    #[test]
+    fn en_ingles() {
+        crate::idioma::en_ingles(|| {
+            let obs = [p("OBS Studio", &["Slack", "Ollama"], true)];
+            let (titulo, cuerpo, _) = textos(&obs);
+            assert_eq!(titulo, "OBS Studio has an update");
+            assert!(cuerpo.contains(
+                "while Slack and Ollama have open files from OBS Studio and OBS Studio is open. You need to close OBS \
+                 Studio, Slack and Ollama ("
+            ));
+            assert_eq!(
+                texto_boton(&obs, &[0]),
+                "Restart OBS Studio, Slack and Ollama and update OBS Studio"
+            );
+        });
     }
 
     #[test]

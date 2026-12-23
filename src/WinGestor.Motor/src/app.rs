@@ -35,8 +35,9 @@ pub fn buscar() -> Option<Version> {
     )) {
         Ok(t) => t,
         Err(e) => {
-            registro::escribir(&format!(
-                "No se pudo comprobar si hay versión nueva de WinGestor: {e}"
+            registro::escribir(&tf!(
+                "No se pudo comprobar si hay versión nueva de WinGestor: {e}",
+                "Could not check for a new version of WinGestor: {e}"
             ));
             return None;
         }
@@ -110,12 +111,19 @@ pub fn pedir_salida_al_icono() -> bool {
 /// terminar (y el icono, si estaba en marcha).
 pub fn instalar(v: &Version, ventana: bool, progreso: &dyn Fn(&str)) -> Result<(), String> {
     let Some(esperada) = v.sha256.as_deref() else {
-        return Err(
-            "la release no indica la huella SHA-256 del instalador; no se instala por seguridad"
-                .to_owned(),
-        );
+        return Err(t!(
+            "la release no indica la huella SHA-256 del instalador; no se instala por \
+                 seguridad",
+            "the release does not include the installer's SHA-256 hash; not installed for \
+                 safety"
+        )
+        .to_owned());
     };
-    progreso(&format!("Descargando WinGestor {}…", v.version));
+    progreso(&tf!(
+        "Descargando WinGestor {}…",
+        "Downloading WinGestor {}…",
+        v.version
+    ));
     let archivo: PathBuf =
         std::env::temp_dir().join(format!("WinGestor-{}-{}.msi", v.version, util::aleatorio()));
     let mut respuesta = http::cliente()
@@ -131,21 +139,23 @@ pub fn instalar(v: &Version, ventana: bool, progreso: &dyn Fn(&str)) -> Result<(
         .read_to_end(&mut datos)
         .map_err(|e| e.to_string())?;
 
-    progreso("Comprobando la descarga…");
+    progreso(t!("Comprobando la descarga…", "Verifying the download…"));
     let huella: String = Sha256::digest(&datos)
         .iter()
         .map(|b| format!("{b:02X}"))
         .collect();
     if !huella.eq_ignore_ascii_case(esperada) {
-        return Err(
-            "la huella SHA-256 de la descarga no coincide con la publicada; se ha descartado"
-                .to_owned(),
-        );
+        return Err(t!(
+            "la huella SHA-256 de la descarga no coincide con la publicada; se ha descartado",
+            "the download's SHA-256 hash does not match the published one; it was discarded"
+        )
+        .to_owned());
     }
     std::fs::write(&archivo, &datos).map_err(|e| e.to_string())?;
 
-    registro::escribir(&format!(
+    registro::escribir(&tf!(
         "Actualizando WinGestor {} → {}",
+        "Updating WinGestor {} → {}",
         util::VERSION,
         v.version
     ));
@@ -163,7 +173,12 @@ pub fn instalar(v: &Version, ventana: bool, progreso: &dyn Fn(&str)) -> Result<(
         .args(propiedades)
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("no se pudo lanzar msiexec: {e}"))
+        .map_err(|e| {
+            tf!(
+                "no se pudo lanzar msiexec: {e}",
+                "could not start msiexec: {e}"
+            )
+        })
 }
 
 #[cfg(test)]

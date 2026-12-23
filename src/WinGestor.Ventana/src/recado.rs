@@ -33,7 +33,7 @@ impl Pregunta {
         Self {
             titulo: titulo.into(),
             texto: texto.into(),
-            cerrar: "Cerrar".into(),
+            cerrar: t!("Cerrar", "Close").into(),
             ..Self::default()
         }
     }

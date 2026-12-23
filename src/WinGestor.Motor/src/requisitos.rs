@@ -25,18 +25,29 @@ struct Requisito {
 fn todos() -> [Requisito; 6] {
     [
         Requisito {
-            nombre: "Windows 10 (versión 2004) o Windows 11",
+            nombre: t!(
+                "Windows 10 (versión 2004) o Windows 11",
+                "Windows 10 (version 2004) or Windows 11"
+            ),
             obligatorio: true,
             comprobar: windows,
             instalar: None,
             tienda: None,
         },
         Requisito {
-            nombre: "winget (Instalador de aplicación)",
+            nombre: t!(
+                "winget (Instalador de aplicación)",
+                "winget (App Installer)"
+            ),
             obligatorio: true,
             comprobar: || {
                 version("winget.exe", &["--version"]).ok_or_else(|| {
-                    "No está instalado. Instala «Instalador de aplicación» desde Microsoft Store.".into()
+                    t!(
+                        "No está instalado. Instala «Instalador de aplicación» desde Microsoft \
+                         Store.",
+                        "Not installed. Install “App Installer” from Microsoft Store."
+                    )
+                    .into()
                 })
             },
             instalar: None,
@@ -54,42 +65,72 @@ fn todos() -> [Requisito; 6] {
                         "$PSVersionTable.PSVersion.ToString()",
                     ],
                 )
-                .ok_or_else(|| "No está instalado.".into())
+                .ok_or_else(|| t!("No está instalado.", "Not installed.").into())
             },
             instalar: Some(instalar_powershell),
             tienda: None,
         },
         Requisito {
-            nombre: "Módulo Microsoft.WinGet.Client",
+            nombre: t!(
+                "Módulo Microsoft.WinGet.Client",
+                "Microsoft.WinGet.Client module"
+            ),
             obligatorio: true,
             comprobar: || {
                 let orden = "(Get-Module -ListAvailable Microsoft.WinGet.Client | Sort-Object Version -Descending | \
                              Select-Object -First 1).Version.ToString()";
                 version("pwsh.exe", &["-NoProfile", "-Command", orden]).ok_or_else(|| {
-                    "No está instalado (lo usa WinGestor para hablar con winget).".into()
+                    t!(
+                        "No está instalado (lo usa WinGestor para hablar con winget).",
+                        "Not installed (WinGestor uses it to talk to winget)."
+                    )
+                    .into()
                 })
             },
             instalar: Some(instalar_modulo),
             tienda: None,
         },
         Requisito {
-            nombre: "Python (opcional)",
+            nombre: t!("Python (opcional)", "Python (optional)"),
             obligatorio: false,
             comprobar: || {
                 version("py.exe", &["--version"])
-                    .map(|v| format!("{v} · se gestionarán sus módulos"))
-                    .ok_or_else(|| "No encontrado: no se mostrarán módulos de Python.".into())
+                    .map(|v| {
+                        tf!(
+                            "{v} · se gestionarán sus módulos",
+                            "{v} · its modules will be managed"
+                        )
+                    })
+                    .ok_or_else(|| {
+                        t!(
+                            "No encontrado: no se mostrarán módulos de Python.",
+                            "Not found: Python modules will not be shown."
+                        )
+                        .into()
+                    })
             },
             instalar: None,
             tienda: None,
         },
         Requisito {
-            nombre: "Node.js (opcional)",
+            nombre: t!("Node.js (opcional)", "Node.js (optional)"),
             obligatorio: false,
             comprobar: || {
                 procesos::en_path("npm.cmd")
-                    .map(|_| "Encontrado · se gestionarán los paquetes globales de npm".into())
-                    .ok_or_else(|| "No encontrado: no se mostrarán paquetes de npm.".into())
+                    .map(|_| {
+                        t!(
+                            "Encontrado · se gestionarán los paquetes globales de npm",
+                            "Found · global npm packages will be managed"
+                        )
+                        .into()
+                    })
+                    .ok_or_else(|| {
+                        t!(
+                            "No encontrado: no se mostrarán paquetes de npm.",
+                            "Not found: npm packages will not be shown."
+                        )
+                        .into()
+                    })
             },
             instalar: None,
             tienda: None,
@@ -106,10 +147,11 @@ fn windows() -> Result<String, String> {
     unsafe { RtlGetVersion(&mut v) };
     let n = v.dwBuildNumber;
     if n >= 19041 {
-        Ok(format!("Compilación {n}"))
+        Ok(tf!("Compilación {n}", "Build {n}"))
     } else {
-        Err(format!(
-            "Compilación {n}: WinGestor necesita la 19041 o posterior. Actualiza Windows."
+        Err(tf!(
+            "Compilación {n}: WinGestor necesita la 19041 o posterior. Actualiza Windows.",
+            "Build {n}: WinGestor needs 19041 or later. Update Windows."
         ))
     }
 }
@@ -184,7 +226,10 @@ fn atender_estos(lista: &[Requisito], instalar: bool, evento: &dyn Fn(Value)) ->
             avisar(
                 i,
                 "instalando",
-                "Instalando… (puede aparecer un aviso de Windows pidiendo permiso)",
+                t!(
+                    "Instalando… (puede aparecer un aviso de Windows pidiendo permiso)",
+                    "Installing… (Windows may ask for permission)"
+                ),
             );
             if let Err(e) = f() {
                 fallos.insert(i, e);
@@ -192,7 +237,7 @@ fn atender_estos(lista: &[Requisito], instalar: bool, evento: &dyn Fn(Value)) ->
         }
     }
     for i in 0..lista.len() {
-        avisar(i, "comprobando", "Comprobando…");
+        avisar(i, "comprobando", t!("Comprobando…", "Checking…"));
     }
     let (mut faltan, mut a_mano, mut se_puede, mut tienda) = (false, false, false, None);
     for (i, r) in lista.iter().enumerate() {
@@ -207,7 +252,11 @@ fn atender_estos(lista: &[Requisito], instalar: bool, evento: &dyn Fn(Value)) ->
                     tienda = Some(json!({"Nombre": r.nombre, "Pagina": t}));
                 }
                 match fallos.get(&i) {
-                    Some(e) => avisar(i, "fallo", &format!("No se pudo instalar: {e}")),
+                    Some(e) => avisar(
+                        i,
+                        "fallo",
+                        &tf!("No se pudo instalar: {e}", "Could not install: {e}"),
+                    ),
                     None => avisar(i, "falta", &detalle),
                 }
             }

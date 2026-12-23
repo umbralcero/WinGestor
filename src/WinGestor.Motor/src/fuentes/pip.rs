@@ -86,7 +86,7 @@ pub fn cargar(entornos: &[Entorno], fuente: Fuente) -> (Vec<Paquete>, Vec<String
             .into_iter()
             .map(|t| {
                 t.join()
-                    .unwrap_or_else(|_| Err("error inesperado".to_owned()))
+                    .unwrap_or_else(|_| Err(t!("error inesperado", "unexpected error").to_owned()))
             })
             .collect()
     });
@@ -251,45 +251,57 @@ fn evaluar(
     if sin_plan {
         return (
             Seguridad::Bloqueada,
-            Some(format!(
+            Some(tf!(
                 "No se pudo calcular un plan de actualización compatible: {}",
+                "Could not work out a compatible update plan: {}",
                 error_plan.unwrap_or_default()
             )),
         );
     }
     let por_que = motivos.map_or_else(
-        || "pip no encuentra una combinación compatible con el resto del entorno".to_owned(),
+        || {
+            t!(
+                "pip no encuentra una combinación compatible con el resto del entorno",
+                "pip cannot find a combination compatible with the rest of the environment"
+            )
+            .to_owned()
+        },
         |m| m.join("; "),
     );
     let Some(destino) = destino else {
         return (
             Seguridad::Bloqueada,
-            Some(format!(
-                "Ninguna versión más nueva es compatible: {por_que}."
+            Some(tf!(
+                "Ninguna versión más nueva es compatible: {por_que}.",
+                "No newer version is compatible: {por_que}."
             )),
         );
     };
     let Some(disponible) = disponible else {
         return (
             Seguridad::Parcial,
-            Some(format!(
-                "Ajuste de dependencias: el plan lo cambia a {destino} para que todo encaje."
+            Some(tf!(
+                "Ajuste de dependencias: el plan lo cambia a {destino} para que todo encaje.",
+                "Dependency adjustment: the plan changes it to {destino} so that everything fits."
             )),
         );
     };
     if destino != disponible {
         return (
             Seguridad::Parcial,
-            Some(format!(
-                "Solo puede llegar a {destino}; la {disponible} no es compatible: {por_que}."
+            Some(tf!(
+                "Solo puede llegar a {destino}; la {disponible} no es compatible: {por_que}.",
+                "It can only reach {destino}; {disponible} is not compatible: {por_que}."
             )),
         );
     }
     if destino.contains('+') {
         return (
             Seguridad::Segura,
-            Some(format!(
-                "Build de PyTorch: se actualiza desde su índice ({}), manteniendo el soporte de GPU.",
+            Some(tf!(
+                "Build de PyTorch: se actualiza desde su índice ({}), manteniendo el soporte de \
+                 GPU.",
+                "PyTorch build: updated from its own index ({}), keeping GPU support.",
                 variante.unwrap_or_default()
             )),
         );
@@ -298,8 +310,11 @@ fn evaluar(
         return (
             Seguridad::Mayor,
             Some(
-                "Cambio de versión mayor: puede tener cambios incompatibles con tus scripts."
-                    .to_owned(),
+                t!(
+                    "Cambio de versión mayor: puede tener cambios incompatibles con tus scripts.",
+                    "Major version change: it may break your scripts."
+                )
+                .to_owned(),
             ),
         );
     }
@@ -345,9 +360,13 @@ fn builds_locales(entorno: &Entorno, builds: &[Elemento]) -> Locales {
         .map(|b| {
             (
                 canonico(&b.name),
-                format!(
-                    "Build {} de una variante distinta a la de {} ({variante_actual}): actualízala a mano.",
-                    b.version, principal.name
+                tf!(
+                    "Build {} de una variante distinta a la de {} ({variante_actual}): \
+                     actualízala a mano.",
+                    "Build {} is a different variant from that of {} ({variante_actual}): update \
+                     it by hand.",
+                    b.version,
+                    principal.name
                 ),
             )
         })
@@ -362,7 +381,13 @@ fn builds_locales(entorno: &Entorno, builds: &[Elemento]) -> Locales {
         for b in &grupo {
             notas.insert(
                 canonico(&b.name),
-                format!("Build especial ({}) de origen desconocido: actualízala con el comando de su repositorio.", b.version),
+                tf!(
+                    "Build especial ({}) de origen desconocido: actualízala con el comando de su \
+                     repositorio.",
+                    "Special build ({}) of unknown origin: update it with the command from its \
+                     repository.",
+                    b.version
+                ),
             );
         }
         return Locales {
@@ -421,8 +446,9 @@ fn builds_locales(entorno: &Entorno, builds: &[Elemento]) -> Locales {
         for b in &grupo {
             notas.insert(
                 canonico(&b.name),
-                format!(
+                tf!(
                     "No se encontró {} en los índices de PyTorch ({}).",
+                    "{} was not found in the PyTorch indexes ({}).",
                     b.name,
                     candidatas.join(", ")
                 ),
@@ -543,12 +569,20 @@ fn calcular_plan(
             return Err(salida.resumen_error());
         }
     }
-    Err("demasiados módulos sin versión publicada en PyPI".to_owned())
+    Err(t!(
+        "demasiados módulos sin versión publicada en PyPI",
+        "too many modules without a version published on PyPI"
+    )
+    .to_owned())
 }
 
 fn leer_informe(json: &str) -> Result<HashMap<String, String>, String> {
-    let informe: Value =
-        serde_json::from_str(json.trim()).map_err(|e| format!("informe de pip inesperado: {e}"))?;
+    let informe: Value = serde_json::from_str(json.trim()).map_err(|e| {
+        tf!(
+            "informe de pip inesperado: {e}",
+            "unexpected pip report: {e}"
+        )
+    })?;
     Ok(informe["install"]
         .as_array()
         .into_iter()
@@ -588,8 +622,9 @@ fn conflictos(python: &Path, ultimas: &HashMap<String, String>) -> HashMap<Strin
     // Los datos van dentro del script como literal de cadena (una cadena JSON es un literal válido en Python).
     let json = serde_json::to_string(ultimas).unwrap_or_default();
     let script = format!(
-        "LATEST = {}\n{CONFLICTOS}",
-        serde_json::to_string(&json).unwrap_or_default()
+        "LATEST = {}\n{}",
+        serde_json::to_string(&json).unwrap_or_default(),
+        CONFLICTOS.replace(" exige ", t!(" exige ", " requires "))
     );
     let Ok(salida) = procesos::python(python, &script) else {
         return HashMap::new();
@@ -648,8 +683,11 @@ pub fn actualizar(paquetes: &[Paquete], fuente: Fuente, progreso: &dyn Fn(&str))
                 }
             }
         }
-        progreso(&format!(
-            "{} · {}: instalando {} módulos en un solo paso (pip decide el orden; puede tardar si hay descargas grandes)…",
+        progreso(&tf!(
+            "{} · {}: instalando {} módulos en un solo paso (pip decide el orden; puede tardar si \
+             hay descargas grandes)…",
+            "{} · {}: installing {} modules in one step (pip decides the order; large downloads \
+             may take a while)…",
             fuente.nombre(),
             plan.etiqueta,
             fijadas.len()
@@ -726,8 +764,9 @@ fn transaccion(python: &Path, fijadas: &[String], indice: Option<&str>) -> Resul
         Vec::new()
     };
     if !incompletos.is_empty() {
-        crate::registro::escribir(&format!(
+        crate::registro::escribir(&tf!(
             "pip: paquetes con archivos borrados tras instalar, se reinstalan: {}",
+            "pip: packages with files deleted after installing, reinstalling: {}",
             incompletos.join(", ")
         ));
         let mut argumentos = vec!["--force-reinstall".to_owned(), "--no-deps".to_owned()];
@@ -745,15 +784,23 @@ fn transaccion(python: &Path, fijadas: &[String], indice: Option<&str>) -> Resul
     }
 
     let motivo = match (&error_instalacion, incompletos.is_empty()) {
-        (Some(e), _) => format!("pip falló: {e}"),
-        (None, false) => format!("quedaron paquetes incompletos: {}", incompletos.join(", ")),
-        (None, true) => format!("rompía: {}", nuevos[0]),
+        (Some(e), _) => tf!("pip falló: {e}", "pip failed: {e}"),
+        (None, false) => tf!(
+            "quedaron paquetes incompletos: {}",
+            "some packages were left incomplete: {}",
+            incompletos.join(", ")
+        ),
+        (None, true) => tf!("rompía: {}", "it broke: {}", nuevos[0]),
     };
     let sin_restaurar = volver_atras(python, &antes);
-    let mut mensaje = format!("se ha revertido porque {motivo}");
+    let mut mensaje = tf!(
+        "se ha revertido porque {motivo}",
+        "rolled back because {motivo}"
+    );
     if !sin_restaurar.is_empty() {
-        mensaje.push_str(&format!(
+        mensaje.push_str(&tf!(
             ". ATENCIÓN: no se pudo restaurar {}",
+            ". WARNING: could not restore {}",
             sin_restaurar.join(", ")
         ));
     }
