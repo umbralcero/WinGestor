@@ -55,7 +55,7 @@ fn version_de_carpeta(nombre: &str) -> Option<[u32; 4]> {
 pub async fn version(cancelar: &CancellationToken) -> String {
     match ejecutar(&["--version"], TIEMPO_CONSULTA, cancelar).await {
         Ok(s) if s.codigo == 0 => s.salida.trim().to_owned(),
-        _ => "desconocida".to_owned(),
+        _ => t!("desconocida", "unknown").to_owned(),
     }
 }
 

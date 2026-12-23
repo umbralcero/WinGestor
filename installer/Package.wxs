@@ -6,7 +6,8 @@
 
   Propiedades:
     AGENTE=1|0           arranque del agente con Windows (se recuerda la elección anterior; por defecto 1).
-    RELANZARAGENTE=1     al terminar, arranca el agente (lo usa la autoactualización).
+    RELANZARAGENTE=1     al terminar, arranca el agente (lo usa la autoactualización). Al instalar encima de otra
+                         versión se arranca siempre.
     ABRIRVENTANA=1       al terminar, abre la ventana (lo usa la autoactualización desde la ventana).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -85,11 +86,11 @@
       <ComponentGroupRef Id="Archivos" />
     </Feature>
 
-    <!-- Tras actualizarse solo (msiexec en silencio), vuelve a arrancar lo que estaba abierto. -->
+    <!-- Tras actualizarse, vuelve a arrancar lo que se ha cerrado para sustituir los archivos. -->
     <CustomAction Id="RelanzarAgente" FileRef="WinGestorAgenteExe" ExeCommand="--tras-actualizar" Execute="immediate" Return="asyncNoWait" />
     <CustomAction Id="AbrirVentana" FileRef="WinGestorExe" ExeCommand="--tras-actualizar" Execute="immediate" Return="asyncNoWait" />
     <InstallExecuteSequence>
-      <Custom Action="RelanzarAgente" After="InstallFinalize" Condition="RELANZARAGENTE = &quot;1&quot; AND AGENTE = &quot;1&quot; AND NOT REMOVE" />
+      <Custom Action="RelanzarAgente" After="InstallFinalize" Condition="(RELANZARAGENTE = &quot;1&quot; OR WIX_UPGRADE_DETECTED) AND AGENTE = &quot;1&quot; AND NOT REMOVE" />
       <Custom Action="AbrirVentana" After="RelanzarAgente" Condition="ABRIRVENTANA = &quot;1&quot; AND NOT REMOVE" />
     </InstallExecuteSequence>
   </Package>

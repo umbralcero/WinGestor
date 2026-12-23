@@ -164,7 +164,7 @@ fn nombre_del_cliente(servidor: &NamedPipeServer) -> String {
         )
     };
     if bien == 0 {
-        return "desconocido".to_owned();
+        return t!("desconocido", "unknown").to_owned();
     }
     let largo = nombre.iter().position(|&c| c == 0).unwrap_or(nombre.len());
     String::from_utf16_lossy(&nombre[..largo])

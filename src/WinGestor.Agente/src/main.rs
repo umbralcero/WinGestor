@@ -7,7 +7,8 @@
 //! - El menú cambia `settings.json` (la misma configuración que lee WinGestor.exe) y lanza WinGestor.exe para lo
 //!   que necesita ventanas: la principal, el historial, los ajustes de la IA, instalar el servicio.
 //! - Se cierra con la señal `Local\WinGestor.Agente.Salir` (la usan el instalador y la autoactualización), sin que
-//!   nadie tenga que terminar el proceso; la comprobación en marcha se cierra con él.
+//!   nadie tenga que terminar el proceso, o cuando se lo pide Windows Installer (WM_CLOSE); la comprobación en
+//!   marcha se cierra con él.
 //! - Una sola instancia por sesión (mutex `Local\WinGestor.Agente`, que también consulta la ventana).
 
 #![windows_subsystem = "windows"]
@@ -36,8 +37,8 @@ use windows_sys::Win32::System::Threading::{CreateEventW, CreateMutexW, INFINITE
 use windows_sys::Win32::UI::Shell::NIN_BALLOONUSERCLICK;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MSG, PostMessageW, PostQuitMessage,
-    RegisterClassExW, RegisterWindowMessageW, SetTimer, TranslateMessage, WM_APP, WM_CONTEXTMENU, WM_LBUTTONDBLCLK,
-    WM_TIMER, WNDCLASSEXW,
+    RegisterClassExW, RegisterWindowMessageW, SetTimer, TranslateMessage, WM_APP, WM_CLOSE, WM_CONTEXTMENU,
+    WM_LBUTTONDBLCLK, WM_TIMER, WNDCLASSEXW,
 };
 
 use icono::{Entrada, Icono, MENSAJE_ICONO};
@@ -204,7 +205,8 @@ unsafe extern "system" fn procesar(ventana: HWND, mensaje: u32, w: WPARAM, l: LP
             trabajador::abrir(&[]);
             0
         }
-        MENSAJE_SALIR => {
+        // WM_CLOSE: así lo pide Windows Installer cuando se instala una versión encima con el agente en marcha.
+        MENSAJE_SALIR | WM_CLOSE => {
             con_agente(|a| a.salir(t!("cerrado por el instalador", "closed by the installer")));
             0
         }

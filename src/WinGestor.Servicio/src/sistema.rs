@@ -89,7 +89,7 @@ pub fn usuario_actual() -> String {
     if unsafe { GetUserNameW(buffer.as_mut_ptr(), &mut largo) } != 0 && largo > 0 {
         String::from_utf16_lossy(&buffer[..largo as usize - 1])
     } else {
-        "desconocido".to_owned()
+        t!("desconocido", "unknown").to_owned()
     }
 }
 
