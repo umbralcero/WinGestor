@@ -130,11 +130,11 @@ The installers in [Releases](../../releases) are built with GitHub Actions from 
 ## Help and feedback
 
 For questions, ideas and feedback, use [Discussions](../../discussions). If something does not work,
-[open an issue](../../issues/new/choose). English is fine.
+[open an issue](../../issues/new/choose).
 
 ## Security
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md). Please do not open a public issue.
+To report a vulnerability, see [SECURITY.md](SECURITY.md#security). Please do not open a public issue.
 
 ## Building from source
 

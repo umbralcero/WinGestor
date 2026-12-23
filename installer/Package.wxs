@@ -20,7 +20,7 @@
            Compressed="yes">
 
     <MajorUpgrade AllowSameVersionUpgrades="yes"
-                  DowngradeErrorMessage="Ya hay instalada una versión más nueva de WinGestor." />
+                  DowngradeErrorMessage="Ya hay instalada una versión más nueva de WinGestor. / A newer version of WinGestor is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="app.ico" SourceFile="$(var.Icono)" />
@@ -58,7 +58,7 @@
       <Component Id="AccesoDirecto">
         <Shortcut Id="MenuInicio" Directory="ProgramMenuFolder" Name="WinGestor"
                   Target="[INSTALLFOLDER]WinGestor.exe" WorkingDirectory="INSTALLFOLDER" Icon="app.ico"
-                  Description="Gestor de programas y módulos: winget, Store, pip, npm, PowerShell">
+                  Description="Programas y módulos al día / Keeps programs and modules up to date">
           <!-- Identificador para las notificaciones de Windows del agente (notificacion.rs): salen como «WinGestor». -->
           <ShortcutProperty Key="System.AppUserModel.ID" Value="umbralcero.WinGestor" />
         </Shortcut>

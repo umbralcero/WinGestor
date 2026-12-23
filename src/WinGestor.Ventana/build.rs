@@ -34,7 +34,7 @@ fn main() {
             .set("FileVersion", &version)
             .set("ProductVersion", &version)
             .set("ProductName", "WinGestor")
-            .set("FileDescription", "WinGestor: ventana")
+            .set("FileDescription", "WinGestor")
             .set("CompanyName", "umbralcero")
             .set("LegalCopyright", "Copyright (c) 2026 umbralcero")
             .set("InternalName", "WinGestor")

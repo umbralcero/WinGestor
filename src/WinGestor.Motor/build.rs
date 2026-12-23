@@ -35,7 +35,7 @@ fn main() {
             .set("FileVersion", &version)
             .set("ProductVersion", &version)
             .set("ProductName", "WinGestor")
-            .set("FileDescription", "WinGestor: motor de actualizaciones")
+            .set("FileDescription", "WinGestor (motor / engine)")
             .set("CompanyName", "umbralcero")
             .set("LegalCopyright", "Copyright (c) 2026 umbralcero")
             .set("InternalName", "WinGestor.Motor")

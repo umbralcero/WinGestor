@@ -33,7 +33,7 @@ fn main() {
             .set("FileVersion", &version)
             .set("ProductVersion", &version)
             .set("ProductName", "WinGestor")
-            .set("FileDescription", "WinGestor: servicio de actualizaciones de todo el equipo")
+            .set("FileDescription", "WinGestor (servicio / service)")
             .set("CompanyName", "umbralcero")
             .set("LegalCopyright", "Copyright (c) 2026 umbralcero")
             .set("InternalName", "WinGestor.Servicio")

@@ -1,0 +1,63 @@
+name: Report a bug
+description: Something does not work as it should. / Informar de un fallo, en inglés.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for letting us know. **Everything you write here is public**: remove names, paths and personal data first.
+        If it is a security problem, do not describe it here: use **Security → Report a vulnerability**.
+  - type: textarea
+    id: que
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead. A screenshot helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: programa
+    attributes:
+      label: Affected program or module
+      description: If it happens with a particular one, its name and versions (installed and new).
+      placeholder: OBS Studio 33.0.0 → 33.0.3
+  - type: dropdown
+    id: origen
+    attributes:
+      label: Source
+      multiple: true
+      options:
+        - winget
+        - Microsoft Store
+        - Windows registry
+        - pip
+        - npm
+        - PowerShell Gallery
+        - None in particular
+  - type: input
+    id: version
+    attributes:
+      label: WinGestor version
+      description: Shown in the window title.
+      placeholder: 1.21.1
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: input
+    id: antivirus
+    attributes:
+      label: Antivirus
+      description: If WinGestor was blocked or has disappeared, include the name of the detection too.
+  - type: textarea
+    id: registro
+    attributes:
+      label: Log
+      description: |
+        The lines from the time of the failure, from `%LOCALAPPDATA%\WinGestor\agente.log`. They may include the names of
+        your programs and projects: check them before pasting.
+      render: text

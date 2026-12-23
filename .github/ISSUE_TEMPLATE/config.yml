@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Preguntas, ideas y opiniones
+  - name: Preguntas, ideas y opiniones / Questions, ideas and feedback
     url: https://github.com/umbralcero/WinGestor/discussions
-    about: Para todo lo que no sea un fallo. / Questions, ideas and feedback.
-  - name: Problema de seguridad
+    about: Para todo lo que no sea un fallo. / For anything that is not a bug.
+  - name: Problema de seguridad / Security problem
     url: https://github.com/umbralcero/WinGestor/security/advisories/new
-    about: Infórmalo en privado, no en un issue público. / Report it privately.
+    about: Infórmalo en privado, no en un issue público. / Report it privately, not in a public issue.

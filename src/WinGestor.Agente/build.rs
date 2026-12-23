@@ -27,7 +27,7 @@ fn main() {
             .set("FileVersion", &version)
             .set("ProductVersion", &version)
             .set("ProductName", "WinGestor")
-            .set("FileDescription", "WinGestor: icono junto al reloj")
+            .set("FileDescription", "WinGestor (icono / tray icon)")
             .set("CompanyName", "umbralcero")
             .set("LegalCopyright", "Copyright (c) 2026 umbralcero")
             .set("InternalName", "WinGestor.Agente")
