@@ -163,7 +163,7 @@ jobs:
           $app = "$($firmado ? 'firmado' : 'dist')/WinGestor-$env:VERSION_NUEVA.msi"
           # El MSI del servicio va también suelto: el servicio se autoactualiza desde la última Release.
           $servicio = "$($firmado ? 'firmado-servicio' : 'dist-servicio')/WinGestor.Servicio-$env:VERSION_NUEVA.msi"
-          $politica = "https://github.com/$env:GITHUB_REPOSITORY#política-de-firma-de-código-code-signing-policy"
+          $repo = "https://github.com/$env:GITHUB_REPOSITORY"
           $notas = @(
               "Descarga **``WinGestor-$env:VERSION_NUEVA.msi``** y ábrelo. Lleva dentro el servicio opcional: el otro archivo es para sus actualizaciones."
               ''
@@ -172,11 +172,18 @@ jobs:
                   '> Esta versión **no está firmada**. Al abrirla, Windows puede mostrar «Windows protegió su PC»: pulsa «Más información» y «Ejecutar de todas formas». Antes puedes comprobar que el archivo es el de esta página con `Get-FileHash`.'
                   ''
               }
-              '| Archivo | SHA-256 |'
+              "**English:** download **``WinGestor-$env:VERSION_NUEVA.msi``** and open it. It includes the optional service: the other file is for the service's updates."
+              ''
+              if (-not $firmado) {
+                  '> [!WARNING]'
+                  '> This version is **not signed**. When you open it, Windows may show “Windows protected your PC”: click “More info” and then “Run anyway”. You can first check that the file is the one on this page with `Get-FileHash`.'
+                  ''
+              }
+              '| Archivo / File | SHA-256 |'
               '|---|---|'
               foreach ($f in $app, $servicio) { "| $(Split-Path $f -Leaf) | ``$((Get-FileHash $f -Algorithm SHA256).Hash)`` |" }
               ''
-              "[Code signing policy / Política de firma de código]($politica)"
+              "[Política de firma de código]($repo#política-de-firma-de-código-code-signing-policy) · [Code signing policy]($repo/blob/main/README.en.md#code-signing-policy)"
           )
           $notas | Set-Content notas.md
           gh release create $env:GITHUB_REF_NAME $app $servicio --title "WinGestor $env:VERSION_NUEVA" --notes-file notas.md --verify-tag
