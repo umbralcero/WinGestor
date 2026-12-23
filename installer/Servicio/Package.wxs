@@ -17,7 +17,10 @@
 
     <!-- Asunto del MSI: el nombre del proyecto, como en la aplicación (lo comprueba SignPath al firmar). -->
     <SummaryInformation Description="WinGestor" />
+    <!-- La versión anterior se quita después de poner esta: lo que comparten (el servicio y su registro) se queda, y el
+         registro de msiexec puede estar abierto en esa carpeta mientras se actualiza. -->
     <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  Schedule="afterInstallExecute"
                   DowngradeErrorMessage="Ya hay instalada una versión más nueva del servicio de WinGestor. / A newer version of the WinGestor service is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
@@ -51,6 +54,7 @@
       <Component Id="Registro" Directory="REGISTROFOLDER" Guid="5B0C6E1D-3F4A-4E8B-9C2D-7A1E6F3B8D40">
         <RemoveFile Id="BorrarRegistro" Name="*" On="uninstall" />
         <RemoveFolder Id="BorrarCarpetaRegistro" On="uninstall" />
+        <RemoveFolder Id="BorrarCarpeta" Directory="INSTALLFOLDER" On="uninstall" />
         <RegistryValue Root="HKLM" Key="SOFTWARE\WinGestor\Servicio" Name="Registro" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>

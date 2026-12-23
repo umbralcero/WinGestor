@@ -144,8 +144,19 @@ async fn comprobar(repo: &str, cancelar: &CancellationToken) -> Result<(), Strin
     seguridad::crear_carpeta_protegida(&carpeta, true, true)
         .map_err(|e| tf!("no se pudo crear {}: {e}", "could not create {}: {e}", carpeta.display()))?;
     let resultado = descargar_e_instalar(&cliente, &recurso, &carpeta.join(&recurso.nombre), cancelar).await;
-    let _ = std::fs::remove_dir_all(&carpeta);
-    resultado
+    // Si msiexec sigue en marcha necesita el MSI: la carpeta la borra el servicio nuevo al arrancar (limpieza.rs).
+    if !matches!(resultado, Ok(Fin::Instalando)) {
+        let _ = std::fs::remove_dir_all(&carpeta);
+    }
+    resultado.map(|_| ())
+}
+
+/// Cómo queda msiexec al volver de [`descargar_e_instalar`].
+enum Fin {
+    /// No se ha lanzado o ya ha terminado.
+    Terminado,
+    /// Está sustituyendo este servicio, que se está deteniendo.
+    Instalando,
 }
 
 async fn descargar_e_instalar(
@@ -153,7 +164,7 @@ async fn descargar_e_instalar(
     recurso: &Recurso,
     archivo: &Path,
     cancelar: &CancellationToken,
-) -> Result<(), String> {
+) -> Result<Fin, String> {
     registro::escribir(&tf!("Autoactualización: descargando {}", "Self-update: downloading {}", recurso.nombre));
     {
         let mut destino = OpenOptions::new()
@@ -199,14 +210,15 @@ async fn descargar_e_instalar(
     // Con la misma espera que las peticiones: no se reinstala en mitad de una actualización.
     let _cerrojo = tokio::select! {
         cerrojo = BLOQUEO_WINGET.lock() => cerrojo,
-        _ = cancelar.cancelled() => return Ok(()),
+        _ = cancelar.cancelled() => return Ok(Fin::Terminado),
     };
     let (a, b, c) = recurso.version;
     registro::escribir(&tf!(
         "Autoactualización: instalando el servicio {a}.{b}.{c} (el servicio se reiniciará)",
         "Self-update: installing service {a}.{b}.{c} (the service will restart)"
     ));
-    let registro_msi = registro::carpeta().join(format!("msiexec-{a}.{b}.{c}.log"));
+    // En la carpeta de la descarga, no en la del registro: el MSI puede vaciar esa, y no puede con un archivo en uso.
+    let registro_msi = archivo.with_extension("log");
     // Sin objeto de trabajo ni límite de tiempo: el MSI detiene este servicio para sustituirlo y msiexec tiene
     // que poder seguir aunque el servicio termine.
     let mut msiexec = tokio::process::Command::new(sistema::programa_del_sistema("msiexec.exe"))
@@ -223,15 +235,18 @@ async fn descargar_e_instalar(
     // Si llegamos al final y msiexec ya terminó, es que ha fallado (si no, el MSI habría reiniciado el servicio).
     let codigo = tokio::select! {
         estado = msiexec.wait() => estado.map_err(|e| e.to_string())?.code().unwrap_or(-1),
-        _ = cancelar.cancelled() => return Ok(()),
+        _ = cancelar.cancelled() => return Ok(Fin::Instalando),
     };
     drop(bloqueo);
+    // La carpeta de la descarga se borra al volver: se guarda una copia para saber por qué ha fallado.
+    let copia = registro::carpeta().join(format!("msiexec-{a}.{b}.{c}.log"));
+    let _ = std::fs::copy(&registro_msi, &copia);
     registro::escribir(&tf!(
         "Autoactualización: msiexec terminó con el código {codigo} (registro: {})",
         "Self-update: msiexec exited with code {codigo} (log: {})",
-        registro_msi.display()
+        copia.display()
     ));
-    Ok(())
+    Ok(Fin::Terminado)
 }
 
 #[cfg(test)]
