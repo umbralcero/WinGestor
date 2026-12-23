@@ -104,7 +104,8 @@ comprimir ni ofuscar. Los instaladores publicados no están firmados.
   (solo INTERACTIVE, nunca red), protocolo JSON por línea en PascalCase: `servicio.rs` (motor) y `src/protocolo.rs`
   (servicio) han de cambiar a la vez. Solo
   "version" y "actualizar <Id>": comprueba con `winget list` que ya está instalado (si SYSTEM no lo ve, es de usuario
-  y la app lo actualiza como el usuario). winget.exe por su ruta en `WindowsApps`, funciona como SYSTEM.
+  y la app lo actualiza como el usuario). winget.exe por su ruta en `WindowsApps`, funciona como SYSTEM
+  (las bibliotecas de Visual C++ las toma del paquete `Microsoft.VCLibs.140.00.UWPDesktop`, que va con winget).
   Registro en `Program Files\WinGestor Servicio\registro\servicio.log` (solo pueden
   escribir ahí SYSTEM y los administradores). El cliente (`servicio.rs` del motor) comprueba que
   quien atiende la tubería está en la sesión 0. Si responde, la ventana no lanza el ayudante (cero UAC).

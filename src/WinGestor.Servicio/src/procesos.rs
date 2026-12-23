@@ -1,6 +1,7 @@
 //! Ejecutar programas con límite de tiempo, sin ventana y sin pasar por la consola (los argumentos se pasan
 //! uno a uno: nada de lo que llega por la tubería puede inyectar argumentos).
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::Stdio;
 use std::ptr::null;
@@ -27,11 +28,13 @@ impl Salida {
 }
 
 /// Ejecuta `exe` y espera a que termine. Si se pasa de `limite` o se detiene el servicio, lo termina junto con
-/// los procesos que haya lanzado (instaladores incluidos) y devuelve un error.
+/// los procesos que haya lanzado (instaladores incluidos) y devuelve un error. `path`: el PATH que tendrá (None = el del
+/// servicio).
 pub async fn ejecutar(
     exe: &Path,
     argumentos: &[&str],
     carpeta: Option<&Path>,
+    path: Option<OsString>,
     limite: Duration,
     cancelar: &CancellationToken,
 ) -> Result<Salida, String> {
@@ -45,6 +48,9 @@ pub async fn ejecutar(
         .creation_flags(CREATE_NO_WINDOW);
     if let Some(carpeta) = carpeta {
         orden.current_dir(carpeta);
+    }
+    if let Some(path) = path {
+        orden.env("PATH", path);
     }
 
     let mut hijo = orden.spawn().map_err(|e| tf!(
