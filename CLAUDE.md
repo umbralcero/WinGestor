@@ -80,7 +80,7 @@ comprimir ni ofuscar. Los instaladores publicados no están firmados.
     (solo el usuario, `FirstPipeInstance`), lanza `WinGestor.Motor.exe --ventana <nombre>` (sin redirigir nada) y solo
     acepta ese PID; el motor comprueba que el servidor es `WinGestor.exe` de su carpeta. JSON por línea: saludo
     `{"Tipo":"hola","Version":N}`, órdenes `{"N":n,"Orden":"cargar"|"revisar"|"abiertos"|"cerrar"|"forzar"|"actualizar"|
-    "anterior"|"desinstalar"|"buscar"|"instalar"|"app-buscar"|"app-instalar"|"probar-ia"|"requisitos",…}` y eventos
+    "anterior"|"desinstalar"|"buscar"|"instalar"|"ignorar"|"guardar-lista"|"leer-lista"|"app-buscar"|"app-instalar"|"probar-ia"|"requisitos",…}` y eventos
     `progreso`/`lista`/`fin` con el mismo `N`. Los paquetes se nombran por su índice en la última lista; `cargar` manda
     listas parciales mientras llegan las fuentes. Cada orden va en su hilo; al cerrarse la ventana, el motor acaba lo
     que hace y sale.
@@ -189,6 +189,10 @@ entrada estándar **desde un archivo temporal** (`procesos::ejecutar_con_entrada
 - Programas de winget: `versiones.rs` guarda la versión anterior 30 días y la ventana ofrece «Versión anterior»
   (`Install-WinGetPackage -Version -Force`, solo si ya está instalado; los de todo el equipo, con el ayudante).
   La versión de la que se vuelve atrás no se aplica sola.
+- Ignoradas (🔕): `ignoradas.rs` guarda en `ignoradas.json` la versión que se salta de cada paquete (o `*`, todas; en pip,
+  por entorno). `Paquete::tiene_actualizacion` es falso para ellas: ni la ventana ni el agente las aplican.
+- Listas de programas: `lista.rs`, en el formato de `winget export` (solo winget y msstore, sin versiones). Al abrir una se
+  validan los identificadores; los cuadros de archivo están en `archivos.rs` de la ventana.
 - El servicio crea un punto de restauración (como mucho uno al día) antes de actualizar programas; si la Protección
   del sistema está desactivada no la activa, solo lo anota.
 - El agente espera (ni ventanitas ni instaladores) mientras juegas, presentas o hay algo a pantalla completa

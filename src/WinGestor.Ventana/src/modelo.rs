@@ -38,6 +38,8 @@ pub struct Paquete {
     pub veredicto: Option<String>,
     pub motivo_ia: Option<String>,
     pub vulnerabilidades: Vec<String>,
+    /// "Version" (solo la que hay) o "Siempre".
+    pub ignorada: Option<String>,
     pub anterior: Option<Anterior>,
     /// Instalado para todo el equipo (`None`: no se sabe).
     pub equipo: Option<bool>,
@@ -57,7 +59,12 @@ pub struct Anterior {
 
 impl Paquete {
     pub fn hay_actualizacion(&self) -> bool {
-        self.actualizable && self.disponible.is_some()
+        self.actualizable && self.disponible.is_some() && self.ignorada.is_none()
+    }
+
+    /// Se puede decir que no se quieren sus actualizaciones (el registro y la Store solo se listan).
+    pub fn ignorable(&self) -> bool {
+        !matches!(self.fuente.as_str(), "Registro" | "Store")
     }
 
     fn bloqueada(&self) -> bool {
@@ -101,6 +108,10 @@ impl Paquete {
     }
 
     pub fn estado(&self) -> String {
+        if self.ignorada.is_some() {
+            let escudo = if self.vulnerabilidades.is_empty() { "" } else { "🛡️ " };
+            return format!("{escudo}{}", t!("🔕 Ignorada", "🔕 Ignored"));
+        }
         if !self.hay_actualizacion() {
             return String::new();
         }
@@ -130,6 +141,17 @@ impl Paquete {
     /// Lo que se explica al pasar el ratón por la columna Estado.
     pub fn explicacion(&self) -> Option<String> {
         let mut partes = Vec::new();
+        partes.extend(self.ignorada.as_deref().map(|i| {
+            if i == "Siempre" {
+                t!("🔕 Ignoras todas sus actualizaciones.", "🔕 You ignore all its updates.").to_owned()
+            } else {
+                tf!(
+                    "🔕 Ignoras la versión {}. Cuando salga otra, se volverá a proponer.",
+                    "🔕 You ignore version {}. When a newer one comes out, it will be suggested again.",
+                    self.destino()
+                )
+            }
+        }));
         if !self.vulnerabilidades.is_empty() {
             partes.push(tf!(
                 "🛡️ Corrige vulnerabilidades: {}", "🛡️ Fixes vulnerabilities: {}",
@@ -250,7 +272,10 @@ pub fn visibles(
         .filter(|i| lista[*i].coincide(texto, fuente, solo))
         .collect();
     match columna {
-        3 => v.sort_by_key(|i| (lista[*i].hay_actualizacion(), lista[*i].gravedad())),
+        3 => v.sort_by_key(|i| {
+            let p = &lista[*i];
+            (p.hay_actualizacion(), p.ignorada.is_some(), p.gravedad())
+        }),
         5 => v.sort_by_key(|i| lista[*i].tamano_kb),
         c => v.sort_by_cached_key(|i| clave(&lista[*i].celda(c))),
     }
@@ -314,6 +339,19 @@ mod pruebas {
             l[1].explicacion().unwrap(),
             "🛡️ Corrige vulnerabilidades: CVE-1\n\nIA: porque sí"
         );
+    }
+
+    #[test]
+    fn lo_ignorado_se_ve_pero_no_cuenta() {
+        let mut l = lista();
+        l[1].ignorada = Some("Version".into());
+        assert_eq!(l[1].estado(), "🛡️ 🔕 Ignorada");
+        assert!(l[1].explicacion().unwrap().starts_with("🔕 Ignoras la versión 3."));
+        assert!(!l[1].hay_actualizacion() && !l[1].aplicable());
+        assert_eq!(visibles(&l, "", todas(), true, 0, false), [2, 0]);
+        l[3].ignorada = Some("Siempre".into());
+        assert_eq!(l[3].estado(), "🔕 Ignorada");
+        assert!(!l[3].ignorable() && l[1].ignorable());
     }
 
     #[test]

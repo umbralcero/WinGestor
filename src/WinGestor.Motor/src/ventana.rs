@@ -29,6 +29,8 @@ use crate::bloqueo::Bloqueo;
 use crate::catalogo;
 use crate::fuentes::winget::{self, Elevado};
 use crate::ia;
+use crate::ignoradas::{self, Ignorada};
+use crate::lista;
 use crate::modelo::{Fuente, Paquete};
 use crate::registro;
 use crate::requisitos;
@@ -38,7 +40,7 @@ use crate::util;
 use crate::versiones;
 
 /// Versión del protocolo: igual que `PROTOCOLO` en motor.rs de la ventana (súbela en los dos a la vez).
-pub const PROTOCOLO: u64 = 2;
+pub const PROTOCOLO: u64 = 3;
 
 /// El ayudante con permisos de administrador (para los programas de todo el equipo, si no está el servicio).
 enum EstadoAyudante {
@@ -236,6 +238,9 @@ fn atender(sesion: &Arc<Sesion>, orden: &Value) {
         "desinstalar" => desinstalar(sesion, orden),
         "buscar" => buscar(orden),
         "instalar" => instalar(orden),
+        "ignorar" => ignorar(sesion, orden),
+        "guardar-lista" => guardar_lista(sesion, orden),
+        "leer-lista" => leer_lista(orden),
         "app-buscar" => app_buscar(sesion),
         "app-instalar" => app_instalar(sesion, &progreso),
         "probar-ia" => probar_ia(orden),
@@ -576,6 +581,60 @@ fn instalar(orden: &Value) -> Result<Value, String> {
     Ok(json!({}))
 }
 
+/// Ignora la versión que hay (`"Como":"Version"`), todas (`"Siempre"`) o deja de ignorar (`null`).
+fn ignorar(sesion: &Arc<Sesion>, orden: &Value) -> Result<Value, String> {
+    let como: Option<Ignorada> = serde_json::from_value(orden["Como"].clone())
+        .map_err(|e| tf!("orden no válida: {e}", "invalid command: {e}"))?;
+    let pedidos = indices(orden, "Indices");
+    let mut paquetes = sesion.paquetes.lock().unwrap_or_else(|e| e.into_inner());
+    let mut elegidos: Vec<(usize, &mut Paquete)> = paquetes
+        .iter_mut()
+        .enumerate()
+        .filter(|(i, _)| pedidos.contains(i))
+        .collect();
+    let mut suyos: Vec<&mut Paquete> = elegidos.iter_mut().map(|(_, p)| &mut **p).collect();
+    ignoradas::cambiar(&mut suyos, como)?;
+    let nombres: Vec<&str> = suyos.iter().map(|p| p.nombre.as_str()).collect();
+    let nombres = nombres.join(", ");
+    registro::escribir(&match como {
+        Some(Ignorada::Version) => tf!(
+            "Se ignora la versión disponible de: {nombres}",
+            "Ignoring the available version of: {nombres}"
+        ),
+        Some(Ignorada::Siempre) => tf!(
+            "Se ignoran todas las actualizaciones de: {nombres}",
+            "Ignoring all updates of: {nombres}"
+        ),
+        None => tf!(
+            "Se dejan de ignorar las actualizaciones de: {nombres}",
+            "No longer ignoring updates of: {nombres}"
+        ),
+    });
+    Ok(json!({"Ignoradas": elegidos.iter().map(|(i, p)| json!({
+        "Indice": i,
+        "Ignorada": p.ignorada,
+    })).collect::<Vec<_>>()}))
+}
+
+fn ruta(orden: &Value) -> Result<&std::path::Path, String> {
+    orden["Ruta"]
+        .as_str()
+        .map(std::path::Path::new)
+        .filter(|r| r.is_absolute())
+        .ok_or_else(|| t!("falta el archivo", "the file is missing").to_owned())
+}
+
+/// Los programas de winget de la última lista, en un archivo para otro equipo.
+fn guardar_lista(sesion: &Arc<Sesion>, orden: &Value) -> Result<Value, String> {
+    let paquetes = sesion.paquetes.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(json!({"Programas": lista::guardar(ruta(orden)?, &paquetes)?}))
+}
+
+fn leer_lista(orden: &Value) -> Result<Value, String> {
+    let (programas, fuera) = lista::leer(ruta(orden)?)?;
+    Ok(json!({"Resultados": programas, "Fuera": fuera}))
+}
+
 fn app_buscar(sesion: &Arc<Sesion>) -> Result<Value, String> {
     let nueva = app::buscar();
     let version = nueva.as_ref().map(|v| v.version.clone());
@@ -651,6 +710,7 @@ mod pruebas {
             "Veredicto",
             "MotivoIa",
             "Vulnerabilidades",
+            "Ignorada",
             "Anterior",
         ] {
             assert!(p.get(campo).is_some(), "falta {campo}");

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::modelo::{Encontrado, Paquete};
 use crate::motor::Motor;
 use crate::recado::{Envio, Pregunta, Recado, Respuesta, Veredicto};
-use crate::registro;
+use crate::{archivos, registro};
 
 pub const INSTALADOS: usize = 0;
 pub const BUSCAR: usize = 1;
@@ -17,6 +17,8 @@ pub trait Puente {
     /// Pide algo al motor y espera a que termine.
     fn pedir(&self, orden: &str, datos: Value, evento: &mut dyn FnMut(&Value)) -> Result<Value, String>;
     fn preguntar(&self, p: Pregunta) -> Respuesta;
+    /// Pide un archivo de lista: dónde guardarla o cuál abrir (`None`: se ha cancelado).
+    fn archivo(&self, guardar: bool) -> Result<Option<String>, String>;
     fn recado(&self, r: Recado);
 }
 
@@ -30,6 +32,10 @@ impl Puente for Conexion {
 
     fn preguntar(&self, p: Pregunta) -> Respuesta {
         self.0.preguntar(p)
+    }
+
+    fn archivo(&self, guardar: bool) -> Result<Option<String>, String> {
+        archivos::elegir_lista(self.0.ventana(), guardar).map_err(|e| e.message())
     }
 
     fn recado(&self, r: Recado) {
@@ -568,6 +574,72 @@ impl Tareas<'_> {
         }
     }
 
+    // ───────────────────────────── Ignorar ─────────────────────────────
+
+    /// No proponer más la versión que hay (o ninguna) de los elegidos, o volver a proponerlas.
+    pub fn ignorar(&self, indices: &[usize], ignorar: bool) {
+        let mut elegidos = self.estos(indices);
+        elegidos.retain(Paquete::ignorable);
+        let como = if ignorar {
+            // Saltarse «esta versión» solo tiene sentido si todos tienen una.
+            let con_version = elegidos.iter().all(|p| p.disponible.is_some());
+            let nombres = vinetas(&elegidos[..elegidos.len().min(12)], |p| {
+                match p.disponible {
+                    Some(_) => format!("{} {}", p.nombre, p.destino()),
+                    None => p.nombre.clone(),
+                }
+            });
+            let mas = match elegidos.len() {
+                n if n > 12 => tf!("\n  • … y {} más", "\n  • … and {} more", n - 12),
+                _ => String::new(),
+            };
+            let corrige = if elegidos.iter().any(|p| !p.vulnerabilidades.is_empty()) {
+                t!(
+                    "\n\n🛡️ Alguna corrige vulnerabilidades conocidas: si la ignoras, seguirás expuesto a ellas.",
+                    "\n\n🛡️ Some fix known vulnerabilities: if you ignore them, you will still be exposed."
+                )
+            } else {
+                ""
+            };
+            let siempre = t!("Todas", "All versions").to_owned();
+            let respuesta = self.puente.preguntar(Pregunta {
+                titulo: t!("Ignorar actualizaciones", "Ignore updates").into(),
+                texto: tf!(
+                    "{nombres}{mas}\n\nWinGestor no las propondrá ni las aplicará, tampoco en segundo plano. Seguirán en \
+                     la lista con el estado 🔕, y ahí puedes dejar de ignorarlas.{corrige}",
+                    "{nombres}{mas}\n\nWinGestor will not suggest or apply them, not even in the background. They stay in \
+                     the list with the 🔕 status, where you can stop ignoring them.{corrige}"
+                ),
+                principal: Some(if con_version {
+                    t!("Solo esta versión", "Only this version").into()
+                } else {
+                    siempre.clone()
+                }),
+                secundaria: con_version.then_some(siempre),
+                cerrar: t!("Cancelar", "Cancel").into(),
+            });
+            match respuesta {
+                Respuesta::Cerrar => return,
+                Respuesta::Principal if con_version => json!("Version"),
+                _ => json!("Siempre"),
+            }
+        } else {
+            Value::Null
+        };
+        let indices: Vec<usize> = elegidos.iter().map(|p| p.indice).collect();
+        match self.pedir("ignorar", json!({"Indices": indices, "Como": como})) {
+            Ok(fin) => self.puente.recado(Recado::Ignoradas(
+                fin["Ignoradas"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|i| Some((i["Indice"].as_u64()? as usize, i["Ignorada"].as_str().map(Into::into))))
+                    .collect(),
+            )),
+            Err(e) => self.estado(tf!("No se pudo cambiar: {e}", "Could not change it: {e}")),
+        }
+    }
+
     // ───────────────────────────── Buscar e instalar ─────────────────────────────
 
     fn estado_buscar(&self, texto: impl Into<String>) {
@@ -622,6 +694,97 @@ impl Tareas<'_> {
                 self.puente.recado(Recado::Instalado(p.id.clone()));
             }
             Err(e) => self.estado_buscar(tf!("Error al instalar {}: {e}", "Error installing {}: {e}", p.name)),
+        }
+    }
+
+    /// Instala varios, uno detrás de otro; si uno falla se sigue con los demás.
+    pub fn instalar_varios(&self, programas: &[Encontrado]) {
+        let total = programas.len();
+        let mut lista = vinetas(&programas[..total.min(15)], |p| {
+            // Las listas de `winget export` no traen nombres.
+            if p.name == p.id { p.id.clone() } else { format!("{} ({})", p.name, p.id) }
+        });
+        if total > 15 {
+            lista += &tf!("\n  • … y {} más", "\n  • … and {} more", total - 15);
+        }
+        let texto = tf!(
+            "¿Instalar estos {total} programas?\n\n{lista}\n\nComprueba los Id si la lista no es tuya. Windows puede \
+             pedirte permiso en algunos.",
+            "Install these {total} programs?\n\n{lista}\n\nCheck the IDs if the list is not yours. Windows may ask for \
+             permission for some of them."
+        );
+        if !self.confirmar(t!("Instalar", "Install"), texto, t!("Instalar", "Install")) {
+            return;
+        }
+        let mut instalados = Vec::new();
+        let mut fallos = Vec::new();
+        for (n, p) in programas.iter().enumerate() {
+            self.estado_buscar(tf!("Instalando {}/{total}: {}…", "Installing {}/{total}: {}…", n + 1, p.name));
+            match self.puente.pedir("instalar", json!({"Id": p.id, "Origen": p.source}), &mut |_| {}) {
+                Ok(_) => instalados.push(p.id.clone()),
+                Err(e) => fallos.push(format!("{} ({e})", p.name)),
+            }
+        }
+        self.estado_buscar(if fallos.is_empty() {
+            tf!("Se han instalado los {total} programas.", "All {total} programs were installed.")
+        } else {
+            tf!(
+                "Instalados {} de {total}. Han fallado {}.",
+                "Installed {} of {total}. {} failed.",
+                instalados.len(),
+                fallos.len()
+            )
+        });
+        for id in instalados {
+            self.puente.recado(Recado::Instalado(id));
+        }
+        if !fallos.is_empty() {
+            let lineas: Vec<String> = fallos.iter().map(|f| format!("• {f}")).collect();
+            self.puente.preguntar(Pregunta::aviso(
+                t!("Algunos programas no se han podido instalar", "Some programs could not be installed"),
+                &lineas.join("\n\n"),
+            ));
+        }
+    }
+
+    // ───────────────────────────── Listas de programas ─────────────────────────────
+
+    pub fn guardar_lista(&self) {
+        let guardada = self.puente.archivo(true).and_then(|ruta| match ruta {
+            Some(ruta) => self
+                .puente
+                .pedir("guardar-lista", json!({ "Ruta": ruta }), &mut |_| {})
+                .map(|fin| Some((fin["Programas"].as_u64().unwrap_or_default(), ruta))),
+            None => Ok(None),
+        });
+        match guardada {
+            Ok(Some((n, ruta))) => self.estado_buscar(tf!(
+                "Lista guardada con {n} programas: {ruta}",
+                "List saved with {n} programs: {ruta}"
+            )),
+            Ok(None) => {}
+            Err(e) => self.estado_buscar(tf!("No se pudo guardar la lista: {e}", "Could not save the list: {e}")),
+        }
+    }
+
+    pub fn abrir_lista(&self) {
+        let abierta = self.puente.archivo(false).and_then(|ruta| match ruta {
+            Some(ruta) => self.puente.pedir("leer-lista", json!({ "Ruta": ruta }), &mut |_| {}).map(Some),
+            None => Ok(None),
+        });
+        match abierta {
+            Ok(Some(fin)) => {
+                let r: Vec<Encontrado> = serde_json::from_value(fin["Resultados"].clone()).unwrap_or_default();
+                let mut texto = tf!("{} programas en la lista", "{} programs in the list", r.len());
+                let fuera = fin["Fuera"].as_u64().unwrap_or_default();
+                if fuera > 0 {
+                    texto += &tf!("  ·  {fuera} de otros repositorios, omitidos", "  ·  {fuera} from other sources, skipped");
+                }
+                self.estado_buscar(texto);
+                self.puente.recado(Recado::Lista(r));
+            }
+            Ok(None) => {}
+            Err(e) => self.estado_buscar(tf!("No se pudo abrir la lista: {e}", "Could not open the list: {e}")),
         }
     }
 
@@ -746,6 +909,7 @@ mod pruebas {
         preguntas: RefCell<Vec<Pregunta>>,
         estados: RefCell<Vec<String>>,
         otros: RefCell<Vec<Recado>>,
+        archivo: Option<String>,
     }
 
     impl Puente for Falso {
@@ -763,6 +927,10 @@ mod pruebas {
         fn preguntar(&self, p: Pregunta) -> Respuesta {
             self.preguntas.borrow_mut().push(p);
             self.respuestas.borrow_mut().pop_front().unwrap_or(Respuesta::Cerrar)
+        }
+
+        fn archivo(&self, _: bool) -> Result<Option<String>, String> {
+            Ok(self.archivo.clone())
         }
 
         fn recado(&self, r: Recado) {
@@ -928,6 +1096,82 @@ mod pruebas {
         assert!(p.texto.contains("⛔ No actualizar (1):\n  • OBS Studio 31.0 → 32.0"), "{}", p.texto);
         assert!(p.texto.ends_with("No se han podido revisar:\n  • requests: sin sesión"));
         assert_eq!(f.pedidos.borrow()[2].1["Indices"], json!([3]));
+    }
+
+    #[test]
+    fn ignorar_y_dejar_de_ignorar() {
+        let f = con(vec![], vec![Respuesta::Cerrar], |t| t.ignorar(&[0], true));
+        assert!(f.pedidos.borrow().is_empty());
+
+        let hecho = || Ok(json!({"Ignoradas": [{"Indice": 0, "Ignorada": "Version"}]}));
+        let f = con(vec![("ignorar", hecho())], vec![Respuesta::Principal], |t| t.ignorar(&[0], true));
+        assert_eq!(f.pedidos.borrow()[0].1, json!({"Indices": [0], "Como": "Version"}));
+        assert!(matches!(&f.otros.borrow()[0], Recado::Ignoradas(l) if l[..] == [(0, Some("Version".into()))]));
+
+        let f = con(vec![("ignorar", hecho())], vec![Respuesta::Secundaria], |t| t.ignorar(&[0, 1], true));
+        assert_eq!(f.pedidos.borrow()[0].1["Como"], "Siempre");
+
+        // Volver a proponerlas no pregunta nada.
+        let f = con(vec![("ignorar", hecho())], vec![], |t| t.ignorar(&[0], false));
+        assert_eq!(f.pedidos.borrow()[0].1["Como"], Value::Null);
+        assert!(f.preguntas.borrow().is_empty());
+    }
+
+    #[test]
+    fn si_uno_no_se_instala_sigue_con_los_demas() {
+        let f = con(
+            vec![("instalar", Err("sin red".into())), ("instalar", Ok(json!({})))],
+            vec![Respuesta::Principal],
+            |t| {
+                let l: Vec<Encontrado> = serde_json::from_value(json!([
+                    {"Name": "Uno", "Id": "A.Uno", "Source": "winget"},
+                    {"Name": "Dos", "Id": "A.Dos", "Source": "msstore"}
+                ]))
+                .unwrap();
+                t.instalar_varios(&l);
+            },
+        );
+        assert_eq!(f.pedidos.borrow()[1].1, json!({"Id": "A.Dos", "Origen": "msstore"}));
+        assert!(matches!(&f.otros.borrow()[..], [Recado::Instalado(id)] if id == "A.Dos"));
+        assert_eq!(f.preguntas.borrow()[1].texto, "• Uno (sin red)");
+        assert_eq!(f.estados.borrow().last().unwrap(), "Instalados 1 de 2. Han fallado 1.");
+    }
+
+    #[test]
+    fn listas_de_programas() {
+        // Se cancela el cuadro de Windows.
+        let f = con(vec![], vec![], |t| {
+            t.guardar_lista();
+            t.abrir_lista();
+        });
+        assert!(f.pedidos.borrow().is_empty());
+
+        let falso = Falso {
+            motor: RefCell::new(
+                vec![
+                    ("guardar-lista", Ok(json!({"Programas": 2}))),
+                    ("leer-lista", Ok(json!({"Resultados": [{"Name": "Uno", "Id": "A.Uno"}], "Fuera": 1}))),
+                ]
+                .into(),
+            ),
+            archivo: Some(r"C:\x.json".into()),
+            ..Falso::default()
+        };
+        let t = Tareas {
+            puente: &falso,
+            paquetes: paquetes(),
+        };
+        t.guardar_lista();
+        t.abrir_lista();
+        assert_eq!(falso.pedidos.borrow()[1].1, json!({"Ruta": r"C:\x.json"}));
+        assert_eq!(
+            falso.estados.borrow()[..],
+            [
+                r"Lista guardada con 2 programas: C:\x.json",
+                "1 programas en la lista  ·  1 de otros repositorios, omitidos"
+            ]
+        );
+        assert!(matches!(&falso.otros.borrow()[..], [Recado::Lista(l)] if l.len() == 1));
     }
 
     #[test]

@@ -18,7 +18,7 @@ use crate::tuberia::Tuberia;
 use crate::util;
 
 /// Igual que `PROTOCOLO` en ventana.rs del motor (lo comprueba una prueba).
-const PROTOCOLO: u64 = 2;
+const PROTOCOLO: u64 = 3;
 fn cerrado() -> &'static str {
     t!("el motor de WinGestor se ha cerrado", "the WinGestor engine has closed")
 }

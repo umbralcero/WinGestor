@@ -38,7 +38,7 @@ body:
     attributes:
       label: WinGestor version
       description: Shown in the window title.
-      placeholder: 1.21.4
+      placeholder: 1.22.0
     validations:
       required: true
   - type: input

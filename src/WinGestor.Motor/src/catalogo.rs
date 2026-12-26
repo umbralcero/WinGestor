@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use crate::ajustes::Ajustes;
 use crate::fuentes::{npm, pip, powershell, python, registro, store, winget};
 use crate::fusion;
+use crate::ignoradas;
 use crate::modelo::{Fuente, Paquete};
 use crate::osv;
 use crate::procesos;
@@ -95,13 +96,17 @@ pub fn cargar_por_partes(parcial: &(dyn Fn(Vec<Paquete>, Vec<Fuente>) + Sync)) -
                 .filter(|(c, _)| winget || !matches!(c, Fuente::Registro | Fuente::Store))
                 .flat_map(|(_, p)| p.iter().cloned())
                 .collect();
-            parcial(fusion::fusionar(visibles), faltan);
+            let mut visibles = fusion::fusionar(visibles);
+            ignoradas::marcar(&mut visibles);
+            parcial(visibles, faltan);
         }
     });
     let mut paquetes = fusion::fusionar(cargadas.into_iter().flat_map(|(_, p)| p).collect());
     if Ajustes::cargar().check_vulnerabilities {
         osv::marcar(&mut paquetes);
     }
+    // Al final: de lo ignorado también se dice si corrige vulnerabilidades.
+    ignoradas::marcar(&mut paquetes);
     Carga { paquetes, errores }
 }
 

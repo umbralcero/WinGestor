@@ -101,6 +101,7 @@ pub fn abrir() -> Result<HWND> {
                     col(t!("Instalado", "Installed"), 130.0, true),
                     col(t!("Origen", "Source"), 100.0, false),
                 ],
+                varias: true,
                 ..Tabla::default()
             },
         ];
@@ -141,6 +142,22 @@ fn explicacion(a: Accion) -> Option<&'static str> {
         Accion::Anterior => t!(
             "Volver a la versión que tenía antes de que WinGestor lo actualizara (30 días)",
             "Go back to the version it had before WinGestor updated it (30 days)"
+        ),
+        Accion::Ignorar => t!(
+            "No proponer ni aplicar la versión disponible, o ninguna, de lo seleccionado",
+            "Do not suggest or apply the available version, or any version, of the selected items"
+        ),
+        Accion::NoIgnorar => t!(
+            "Volver a proponer las actualizaciones de lo seleccionado",
+            "Suggest updates of the selected items again"
+        ),
+        Accion::GuardarLista => t!(
+            "Guarda en un archivo qué programas de winget tienes, para instalarlos en otro equipo",
+            "Save which winget programs you have to a file, to install them on another computer"
+        ),
+        Accion::AbrirLista => t!(
+            "Abre una lista guardada (también las de «winget export») para instalar lo que falte",
+            "Open a saved list (also those from “winget export”) to install what is missing"
         ),
         _ => return None,
     })
@@ -184,6 +201,12 @@ impl Principal {
             cuantos(Paquete::hay_actualizacion),
             cuantos(Paquete::aplicable)
         );
+        let ignoradas = cuantos(|p| p.ignorada.is_some());
+        self.estados[INSTALADOS] += &match ignoradas {
+            0 => String::new(),
+            1 => t!("  ·  1 ignorada", "  ·  1 ignored").into(),
+            n => tf!("  ·  {n} ignoradas", "  ·  {n} ignored"),
+        };
     }
 
     fn ordenar_resultados(&self, m: &mut Marco) {
@@ -212,8 +235,36 @@ impl Principal {
         }
     }
 
-    fn resultado(&self, m: &Marco) -> Option<&Encontrado> {
-        self.resultados.get(*m.tablas[BUSCAR].elegidas.first()?)
+    /// Lo seleccionado en la búsqueda o en la lista abierta que aún no está instalado.
+    fn por_instalar(&self, m: &Marco) -> Vec<Encontrado> {
+        m.tablas[BUSCAR]
+            .elegidas
+            .iter()
+            .filter_map(|i| self.resultados.get(*i))
+            .filter(|r| r.instalado.is_none())
+            .cloned()
+            .collect()
+    }
+
+    /// Si todo lo seleccionado ya se ignora, el botón sirve para lo contrario.
+    fn ignorar(&self, m: &Marco) -> Accion {
+        let elegidos = self.elegidos(m);
+        if !elegidos.is_empty() && elegidos.iter().all(|p| p.ignorada.is_some()) {
+            Accion::NoIgnorar
+        } else {
+            Accion::Ignorar
+        }
+    }
+
+    /// Apunta qué versión hay instalada de cada resultado.
+    fn casar(&self, resultados: &mut [Encontrado]) {
+        for r in resultados {
+            r.instalado = self
+                .paquetes
+                .iter()
+                .find(|p| p.fuente == "Winget" && p.id.as_deref().is_some_and(|id| util::igual(id, &r.id)))
+                .map(|p| p.version.clone().unwrap_or_else(|| t!("Sí", "Yes").into()));
+        }
     }
 
     fn puede(&self, m: &Marco, a: Accion) -> bool {
@@ -230,8 +281,12 @@ impl Principal {
                         .is_some_and(|p| p.fuente == "Winget" && p.anterior.is_some())
             }
             Accion::Desinstalar => libre && self.unico(m).is_some_and(|p| p.desinstalable),
+            Accion::Ignorar | Accion::NoIgnorar => libre && self.elegidos(m).iter().any(|p| p.ignorable()),
+            Accion::GuardarLista => libre && !buscando && self.paquetes.iter().any(|p| p.fuente == "Winget"),
+            // Hace falta la lista completa para saber qué está ya instalado.
+            Accion::AbrirLista => libre && !buscando,
             Accion::Buscar => !buscando && !m.campos[BUSCAR].campo.texto().trim().is_empty(),
-            Accion::Instalar => !buscando && self.resultado(m).is_some_and(|r| r.instalado.is_none()),
+            Accion::Instalar => !buscando && !self.por_instalar(m).is_empty(),
             _ => true,
         }
     }
@@ -299,6 +354,7 @@ impl Principal {
             (ActualizarSeleccion, 8.0, Estilo::Normal),
             (ActualizarTodo, 8.0, Estilo::Principal),
             (Anterior, 8.0, Estilo::Normal),
+            (self.ignorar(m), 8.0, Estilo::Normal),
             (Desinstalar, 8.0, Estilo::Peligro),
         ];
         let interruptor = 48.0 + m.letras.ancho(solo(), Letra::Normal).ceil();
@@ -313,6 +369,8 @@ impl Principal {
             .sum();
         for a in [
             Historial,
+            Ignorar,
+            NoIgnorar,
             Anterior,
             Desinstalar,
             Recargar,
@@ -323,8 +381,10 @@ impl Principal {
             if fijo + total <= b.an {
                 break;
             }
-            total -= ancho(a) - 38.0;
-            solo_icono.push(a);
+            if botones.iter().any(|(b, ..)| *b == a) {
+                total -= ancho(a) - 38.0;
+                solo_icono.push(a);
+            }
         }
 
         let campo = Caja::new(b.x, b.y, (b.an - (fijo - 200.0) - total).max(120.0), b.al);
@@ -344,16 +404,19 @@ impl Principal {
 
     fn buscador(&self, m: &mut Marco, l: &Lienzo, b: Caja) {
         let ancho = |a: Accion| m.ancho_boton(a, a.nombre());
-        let an = b.an - ancho(Accion::Buscar) - ancho(Accion::Instalar) - 16.0;
+        let botones = [
+            (Accion::Buscar, 8.0, Estilo::Normal),
+            (Accion::Instalar, 8.0, Estilo::Principal),
+            (Accion::AbrirLista, 24.0, Estilo::Normal),
+            (Accion::GuardarLista, 8.0, Estilo::Normal),
+        ];
+        let an = b.an - botones.iter().map(|(a, hueco, _)| hueco + ancho(*a)).sum::<f32>();
         let campo = Caja::new(b.x, b.y, an, b.al);
         m.cuadro(l, campo, BUSCAR);
         let mut x = campo.derecha();
-        for (a, estilo) in [
-            (Accion::Buscar, Estilo::Normal),
-            (Accion::Instalar, Estilo::Principal),
-        ] {
+        for (a, hueco, estilo) in botones {
             let activa = self.puede(m, a);
-            x = m.boton(l, x + 8.0, b.y + 2.0, a, estilo, activa);
+            x = m.boton(l, x + hueco, b.y + 2.0, a, estilo, activa);
         }
     }
 }
@@ -444,10 +507,18 @@ impl Vista for Principal {
             }
             Accion::Buscar => self.buscar(m),
             Accion::Instalar => {
-                if let Some(r) = self.resultado(m).cloned() {
-                    self.lanzar(m, BUSCAR, move |t| t.instalar(&r));
-                }
+                let elegidos = self.por_instalar(m);
+                self.lanzar(m, BUSCAR, move |t| match &elegidos[..] {
+                    [uno] => t.instalar(uno),
+                    varios => t.instalar_varios(varios),
+                });
             }
+            Accion::Ignorar | Accion::NoIgnorar => {
+                let elegidos: Vec<usize> = m.tablas[INSTALADOS].elegidas.iter().copied().collect();
+                self.lanzar(m, INSTALADOS, move |t| t.ignorar(&elegidos, a == Accion::Ignorar));
+            }
+            Accion::GuardarLista => self.lanzar(m, BUSCAR, |t| t.guardar_lista()),
+            Accion::AbrirLista => self.lanzar(m, BUSCAR, |t| t.abrir_lista()),
             Accion::ActualizarApp => self.lanzar(m, INSTALADOS, |t| t.actualizar_app()),
             Accion::RestaurarAgente => {
                 ajustes::fijar_arranque(true);
@@ -509,6 +580,12 @@ impl Vista for Principal {
                 self.paquetes = lista;
                 m.tablas[INSTALADOS].elegidas.clear();
                 self.filtrar(m);
+                // Mientras no haya cargado winget no se sabe qué está instalado: se queda como estaba.
+                if self.paquetes.iter().any(|p| p.fuente == "Winget") {
+                    let mut resultados = std::mem::take(&mut self.resultados);
+                    self.casar(&mut resultados);
+                    self.resultados = resultados;
+                }
             }
             Recado::Ayudante(si) => self.ayudante = si,
             Recado::Veredictos(lista) => {
@@ -526,19 +603,36 @@ impl Vista for Principal {
                 self.filtrar(m);
             }
             Recado::Resultados(mut lista) => {
-                for r in &mut lista {
-                    r.instalado = self
-                        .paquetes
-                        .iter()
-                        .find(|p| p.fuente == "Winget" && p.id.as_deref().is_some_and(|id| util::igual(id, &r.id)))
-                        .and_then(|p| p.version.clone());
-                }
+                self.casar(&mut lista);
                 self.resultados = lista;
+                m.tablas[BUSCAR].elegidas.clear();
                 self.ordenar_resultados(m);
+            }
+            Recado::Lista(mut lista) => {
+                self.casar(&mut lista);
+                self.resultados = lista;
+                m.tablas[BUSCAR].elegidas.clear();
+                self.ordenar_resultados(m);
+                m.tablas[BUSCAR].elegidas = (0..self.resultados.len())
+                    .filter(|i| self.resultados[*i].instalado.is_none())
+                    .collect();
+                self.estados[BUSCAR] += &match m.tablas[BUSCAR].elegidas.len() {
+                    0 => t!("  ·  ya los tienes todos", "  ·  you already have them all").into(),
+                    n => tf!("  ·  sin instalar: {n}, ya seleccionados", "  ·  not installed: {n}, already selected"),
+                };
+            }
+            Recado::Ignoradas(lista) => {
+                for (indice, ignorada) in lista {
+                    if let Some(p) = self.paquetes.get_mut(indice) {
+                        p.ignorada = ignorada;
+                    }
+                }
+                self.filtrar(m);
+                self.contar(m);
             }
             Recado::Instalado(id) => {
                 if let Some(r) = self.resultados.iter_mut().find(|r| r.id == id) {
-                    r.instalado = r.version.clone();
+                    r.instalado = Some(r.version.clone().unwrap_or_else(|| t!("Sí", "Yes").into()));
                 }
                 self.activar(m, Accion::Recargar);
             }

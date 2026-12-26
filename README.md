@@ -21,10 +21,14 @@ Está en español y en inglés: usa el idioma de Windows o el que elijas en el i
 - 🪶 **Ligero**: nativo, en Rust; el icono junto al reloj ocupa unos 2 MB de memoria.
 - 🔓 **Gratis y de código abierto**, sin servidores propios ni datos de uso.
 
+![Se pulsa «Actualizar todo», se confirma y WinGestor actualiza los programas y módulos uno tras otro](docs/actualizar-todo.gif)
+
+*«Actualizar todo» en un Windows de prueba; la espera está acelerada.*
+
 ## Descargar
 
 **[⬇️ Descargar WinGestor para Windows](../../releases/latest)**: en «Assets», elige `WinGestor-x.y.z.msi` y ábrelo.
-Funciona en Windows 10 (2004 o posterior) y Windows 11, sin permisos de administrador. Los detalles están en
+Al terminar se abre WinGestor; después lo tienes en el menú Inicio. Funciona en Windows 10 (2004 o posterior) y Windows 11, sin permisos de administrador. Los detalles están en
 [Instalación](#instalación).
 
 > [!IMPORTANT]
@@ -50,7 +54,36 @@ Funciona en Windows 10 (2004 o posterior) y Windows 11, sin permisos de administ
 - **Volver atrás**: durante 30 días puedes reinstalar la versión anterior de un programa de winget que
   WinGestor haya actualizado; esa versión ya no se vuelve a aplicar sola.
 - **Historial**: qué se actualizó, qué falló y por qué, con filtros y buscador.
+- **Ignorar actualizaciones**: sáltate una versión concreta o todas las de un programa o módulo. Siguen en la lista con
+  el estado 🔕, pero ni se proponen ni se aplican. En pip, un módulo ignorado puede subir si otro que actualizas lo exige.
 - **Buscar e instalar** paquetes de winget.
+- **Llevarte tus programas a otro equipo**: «Guardar mi lista» anota en un archivo los programas de winget que tienes, y
+  «Abrir una lista» selecciona los que faltan para instalarlos. Es el formato de `winget export`, así que también sirve
+  con `winget import`. No incluye los módulos de pip, npm y PowerShell.
+
+## WinGestor o UniGetUI
+
+[UniGetUI](https://github.com/Devolutions/UniGetUI) también es gratis y de código abierto, tiene muchos más usuarios y años
+de recorrido, y sirve para más cosas. Son programas con prioridades distintas:
+
+**Te conviene más UniGetUI si…**
+
+- usas Scoop, Chocolatey, Cargo, .NET Tool, uv, Bun o vcpkg, que WinGestor no admite;
+- quieres copias de seguridad automáticas de tu lista de paquetes, también en la nube, o con sus opciones de instalación;
+- necesitas elegir cómo se instala cada paquete, manejarlo desde la línea de órdenes o usarlo en macOS o Linux;
+- prefieres un proyecto consolidado, con una empresa detrás.
+
+**Te conviene más WinGestor si…**
+
+- quieres dejarlo solo: separa lo seguro de las versiones mayores, que nunca aplica por su cuenta, y espera
+  mientras juegas o presentas;
+- programas en Python: actualiza cada entorno en conjunto, también los de tus proyectos, y vuelve atrás si algo falla;
+- quieres ver qué actualizaciones de pip y npm corrigen vulnerabilidades conocidas;
+- quieres una segunda opinión de una IA antes de actualizar, incluso con Ollama en tu equipo;
+- prefieres algo pequeño y nativo: el icono ocupa unos 2 MB de memoria.
+
+Datos de UniGetUI según su documentación, en diciembre de 2026. Si algo ha cambiado o no es exacto,
+[dilo](../../issues).
 
 ## Instalación
 

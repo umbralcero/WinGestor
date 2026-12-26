@@ -7,6 +7,7 @@
 mod idioma;
 mod accesible;
 mod ajustes_ia;
+mod archivos;
 mod campo;
 mod configuracion;
 mod historial;

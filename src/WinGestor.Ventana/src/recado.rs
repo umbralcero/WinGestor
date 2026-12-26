@@ -69,6 +69,10 @@ pub enum Recado {
     Ayudante(bool),
     Veredictos(Vec<Veredicto>),
     Resultados(Vec<Encontrado>),
+    /// Los programas de una lista guardada: se eligen los que faltan.
+    Lista(Vec<Encontrado>),
+    /// Lo que se ignora de cada paquete, por su índice.
+    Ignoradas(Vec<(usize, Option<String>)>),
     /// Se ha instalado el programa con este identificador.
     Instalado(String),
     VersionNueva(String),
@@ -109,6 +113,10 @@ impl Envio {
             // SAFETY: si la ventana ya no existe, PostMessage falla sin más.
             let _ = unsafe { PostMessageW(Some(HWND(self.ventana as _)), WM_RECADO, WPARAM(0), LPARAM(0)) };
         }
+    }
+
+    pub fn ventana(&self) -> HWND {
+        HWND(self.ventana as _)
     }
 
     /// Pregunta en la ventana y espera. Si se cierra sin contestar, es como pulsar «Cerrar».

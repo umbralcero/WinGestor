@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::ignoradas::Ignorada;
+
 /// Fuente que detectó el paquete y que sabe actualizarlo. El orden es también el orden en que se aplican.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub enum Fuente {
@@ -102,6 +104,8 @@ pub struct Paquete {
     pub motivo_ia: Option<String>,
     /// Vulnerabilidades (OSV.dev) de la versión instalada que corrige la actualización.
     pub vulnerabilidades: Vec<String>,
+    /// El usuario no quiere esta actualización (o ninguna).
+    pub ignorada: Option<Ignorada>,
 }
 
 impl Paquete {
@@ -117,10 +121,10 @@ impl Paquete {
     }
 
     pub fn tiene_actualizacion(&self) -> bool {
-        self.actualizable && self.disponible.is_some()
+        self.actualizable && self.disponible.is_some() && self.ignorada.is_none()
     }
 
-    /// Se puede aplicar desde el programa (todo menos las bloqueadas).
+    /// Se puede aplicar desde el programa (todo menos las bloqueadas y las ignoradas).
     pub fn aplicable(&self) -> bool {
         self.tiene_actualizacion() && self.seguridad != Seguridad::Bloqueada
     }

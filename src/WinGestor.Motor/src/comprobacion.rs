@@ -20,7 +20,7 @@ use crate::bloqueo::Bloqueo;
 use crate::estado::Estado;
 use crate::modelo::{Fuente, Paquete};
 use crate::util::{self, ahora};
-use crate::{app, canal, catalogo, dialogo, ia, ocupado, registro, servicio};
+use crate::{app, canal, catalogo, dialogo, ia, ignoradas, ocupado, registro, servicio};
 
 /// Se está aplicando algo: "salir" espera a que termine (no se corta una instalación a medias).
 static TRABAJANDO: AtomicBool = AtomicBool::new(false);
@@ -416,6 +416,9 @@ impl Comprobacion {
     /// Programas pendientes: si ya los has cerrado, se actualizan sin preguntar; si siguen abiertos y ha pasado el
     /// tiempo pospuesto, aparece la ventanita.
     fn procesar_pendientes(&mut self) {
+        // Lo que se haya ignorado en la ventana mientras esperaba ya no se actualiza.
+        self.pendientes
+            .retain(|_, p| !ignoradas::es_ignorada(&p.paquete));
         if self.pendientes.is_empty() {
             return;
         }
