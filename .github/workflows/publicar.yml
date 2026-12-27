@@ -2,13 +2,14 @@
 #   1. Compila el servicio de Windows (src/WinGestor.Servicio, en Rust) y su MSI, y lo firma con SignPath.
 #   2. Compila WinGestor (la ventana, el agente y el motor, en Rust) y su MSI (WiX 5), con el MSI del servicio
 #      dentro y su SHA-256 grabado, y lo firma con SignPath (certificado de la SignPath Foundation).
-#   3. Comprueba las firmas y crea la Release con los dos instaladores (el servicio se autoactualiza desde ella).
+#   3. Comprueba las firmas, envía los instaladores a Kaspersky (si los da por peligrosos, no se publica) y crea la Release con los dos instaladores (el servicio se autoactualiza desde ella).
 #
 # Mientras SignPath no esté configurado (variable SIGNPATH_ORGANIZATION_ID vacía) la Release se publica sin firmar y
 # lo dice en sus notas. Con SignPath configurado, si algo no queda bien firmado no se publica nada.
 #
 # Configuración (Settings → Secrets and variables → Actions):
 #   Secreto   SIGNPATH_API_TOKEN            token de un usuario con permiso de envío en SignPath
+#   Secreto   KASPERSKY_TOKEN               clave de API de opentip.kaspersky.com (dura un año como mucho); sin ella no se analiza
 #   Variable  SIGNPATH_ORGANIZATION_ID      id de la organización en SignPath
 #   Variable  SIGNPATH_PROJECT_SLUG         p. ej. WinGestor
 #   Variable  SIGNPATH_SIGNING_POLICY_SLUG  p. ej. release-signing
@@ -149,6 +150,15 @@ jobs:
               if ($firma.Status -ne 'Valid') { throw "Firma no válida en $($msi.Name): $($firma.Status) $($firma.StatusMessage)" }
               Write-Host "$($msi.Name) firmado por: $($firma.SignerCertificate.Subject)"
           }
+
+      - name: Analizar con Kaspersky
+        shell: pwsh
+        env:
+          KASPERSKY_TOKEN: ${{ secrets.KASPERSKY_TOKEN }}
+          FIRMADO: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        run: |
+          $carpetas = $env:FIRMADO -eq 'true' ? @('firmado', 'firmado-servicio') : @('dist', 'dist-servicio')
+          ./.github/scripts/analizar-kaspersky.ps1 -Archivos (Get-ChildItem $carpetas -Filter '*.msi').FullName
 
       # "gh release create" sube los instaladores antes de publicarla: sirve también con las Releases inmutables, que no
       # admiten más archivos una vez publicadas.

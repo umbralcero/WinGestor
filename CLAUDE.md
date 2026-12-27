@@ -209,5 +209,7 @@ entrada estándar **desde un archivo temporal** (`procesos::ejecutar_con_entrada
 Todo funciona **sin pagar nada**. `compilar.yml` compila y prueba en cada push/PR (incluye `cargo deny check`: vulnerabilidades de RustSec, licencias
 y orígenes, `deny.toml` de cada crate); `publicar.yml` publica al crear una
 etiqueta `vX.Y.Z` (= `VERSION`): MSI del servicio → firma → MSI de la app (con el del servicio dentro y su
-huella) → firma → `gh release create` con los dos MSI (`.signpath/artifact-configuration.xml`: `<msi-file>`). Los
-pasos de firma (SignPath) solo se ejecutan si existen sus variables; sin ellas publica sin firmar y lo dice en las notas. Acciones fijadas por hash. Commits con el correo noreply.
+huella) → firma → análisis de Kaspersky → `gh release create` con los dos MSI (`.signpath/artifact-configuration.xml`: `<msi-file>`). Los
+pasos de firma (SignPath) solo se ejecutan si existen sus variables; sin ellas publica sin firmar y lo dice en las notas. El análisis (`.github/scripts/analizar-kaspersky.ps1`,
+API de opentip.kaspersky.com, secreto `KASPERSKY_TOKEN`) impide publicar solo si hay detecciones; sin clave o sin respuesta,
+avisa y sigue. `kaspersky.yml` lo repite a mano con una versión publicada. Acciones fijadas por hash. Commits con el correo noreply.

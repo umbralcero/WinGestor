@@ -1,0 +1,35 @@
+# Analiza con Kaspersky los instaladores de una versión ya publicada (Actions → Analizar con Kaspersky → Run workflow).
+# Las versiones nuevas se analizan solas antes de publicarse (publicar.yml).
+name: Analizar con Kaspersky
+
+on:
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: 'Versión publicada, p. ej. v1.22.0 (vacía = la última)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  analizar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Descargar los instaladores
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETA: ${{ inputs.etiqueta }}
+        run: |
+          $etiqueta = $env:ETIQUETA ? @($env:ETIQUETA) : @()
+          gh release download @etiqueta --pattern '*.msi' --dir dist
+          if ($LASTEXITCODE -ne 0) { throw 'No se han podido descargar los instaladores.' }
+
+      - name: Analizar con Kaspersky
+        shell: pwsh
+        env:
+          KASPERSKY_TOKEN: ${{ secrets.KASPERSKY_TOKEN }}
+        run: ./.github/scripts/analizar-kaspersky.ps1 -Archivos (Get-ChildItem dist/*.msi).FullName
