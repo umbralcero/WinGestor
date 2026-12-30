@@ -2,11 +2,13 @@
 //!
 //! Busca la última release del repositorio con el que se compiló (`WINGESTOR_GITHUB_REPOSITORY`; vacío = desactivada).
 //! Si es más nueva, descarga su `WinGestor-x.y.z.msi`, comprueba la huella SHA-256 que publica GitHub para ese archivo
-//! y lo instala con msiexec en silencio (por usuario, sin administrador). Antes pide al icono que se cierre; el MSI lo
-//! vuelve a arrancar.
+//! y lo instala con msiexec en silencio (por usuario, sin administrador). Windows no hace dos instalaciones a la vez:
+//! antes se espera a que acabe la que haya (p. ej. la del servicio). El icono lo cierra y lo vuelve a arrancar el MSI
+//! cuando de verdad va a sustituir los archivos: si la instalación no llega a empezar, sigue en marcha.
 
 use std::io::Read;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -86,29 +88,50 @@ fn elegir(release: &Value, actual: &str) -> Option<Version> {
     })
 }
 
-/// Pide al icono que se cierre (la señal con nombre que también usa el instalador). True si había uno escuchando.
-pub fn pedir_salida_al_icono() -> bool {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent};
-    // SAFETY: nombre terminado en cero; el handle se cierra aquí.
+/// Mutex de Windows Installer: está tomado mientras hay una instalación en marcha.
+const INSTALADOR_DE_WINDOWS: &str = r"Global\_MSIExecute";
+/// Lo que se espera, con la descarga ya hecha, a que acabe otra instalación.
+const ESPERA_INSTALADOR: Duration = Duration::from_secs(10 * 60);
+
+/// ¿Hay otra instalación en marcha? Con ella, msiexec terminaría enseguida sin instalar nada (código 1618).
+pub fn instalador_ocupado() -> bool {
+    mutex_tomado(INSTALADOR_DE_WINDOWS)
+}
+
+fn mutex_tomado(nombre: &str) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows_sys::Win32::Storage::FileSystem::SYNCHRONIZE;
+    use windows_sys::Win32::System::Threading::{OpenMutexW, ReleaseMutex, WaitForSingleObject};
+    // SAFETY: nombre terminado en cero; el handle se cierra aquí y, si se llega a tomar, se suelta enseguida.
     unsafe {
-        let senal = OpenEventW(
-            EVENT_MODIFY_STATE,
-            0,
-            ancho(r"Local\WinGestor.Agente.Salir").as_ptr(),
-        );
-        if senal.is_null() {
+        let mutex = OpenMutexW(SYNCHRONIZE, 0, ancho(nombre).as_ptr());
+        if mutex.is_null() {
             return false;
         }
-        SetEvent(senal);
-        CloseHandle(senal);
-        true
+        let tomado = WaitForSingleObject(mutex, 0) == WAIT_TIMEOUT;
+        if !tomado {
+            ReleaseMutex(mutex);
+        }
+        CloseHandle(mutex);
+        tomado
     }
 }
 
-/// Descarga el MSI, comprueba su huella y lo instala. Quien llama debe cerrarse justo después (el icono le pedirá que
-/// salga), para que msiexec pueda sustituir los ejecutables. Con `ventana`, el MSI vuelve a abrir la ventana al
-/// terminar (y el icono, si estaba en marcha).
+/// Espera a que `ocupado` deje de cumplirse. False si se pasa de `limite`.
+fn esperar_turno(ocupado: impl Fn() -> bool, limite: Duration, cada: Duration) -> bool {
+    let inicio = Instant::now();
+    while ocupado() {
+        if inicio.elapsed() >= limite {
+            return false;
+        }
+        std::thread::sleep(cada);
+    }
+    true
+}
+
+/// Descarga el MSI, comprueba su huella y lo instala. Quien llama debe cerrarse justo después, para que msiexec
+/// pueda sustituir los ejecutables. El MSI cierra el icono y lo vuelve a arrancar; con `ventana`, también vuelve a abrir
+/// la ventana.
 pub fn instalar(v: &Version, ventana: bool, progreso: &dyn Fn(&str)) -> Result<(), String> {
     let Some(esperada) = v.sha256.as_deref() else {
         return Err(t!(
@@ -153,24 +176,40 @@ pub fn instalar(v: &Version, ventana: bool, progreso: &dyn Fn(&str)) -> Result<(
     }
     std::fs::write(&archivo, &datos).map_err(|e| e.to_string())?;
 
+    if instalador_ocupado() {
+        progreso(t!(
+            "Esperando a que termine otra instalación…",
+            "Waiting for another installation to finish…"
+        ));
+        if !esperar_turno(
+            instalador_ocupado,
+            ESPERA_INSTALADOR,
+            Duration::from_secs(2),
+        ) {
+            let _ = std::fs::remove_file(&archivo);
+            return Err(t!(
+                "hay otra instalación en marcha; prueba cuando termine",
+                "another installation is in progress; try again when it finishes"
+            )
+            .to_owned());
+        }
+    }
+
     registro::escribir(&tf!(
         "Actualizando WinGestor {} → {}",
         "Updating WinGestor {} → {}",
         util::VERSION,
         v.version
     ));
-    let icono = pedir_salida_al_icono();
-    let mut propiedades = vec!["/qn"];
-    if icono || !ventana {
-        propiedades.push("RELANZARAGENTE=1");
-    }
-    if ventana {
-        propiedades.push("ABRIRVENTANA=1");
-    }
+    let relanzar = if ventana {
+        "ABRIRVENTANA=1"
+    } else {
+        "RELANZARAGENTE=1"
+    };
     std::process::Command::new("msiexec.exe")
         .arg("/i")
         .arg(&archivo)
-        .args(propiedades)
+        .args(["/qn", relanzar])
         .spawn()
         .map(|_| ())
         .map_err(|e| {
@@ -194,6 +233,54 @@ mod pruebas {
                 {"name": "WinGestor-9.0.0.msi", "browser_download_url": "https://x/a.msi", "digest": "sha256:abcd"}
             ]
         })
+    }
+
+    #[test]
+    fn sabe_si_otro_tiene_el_mutex() {
+        use std::sync::mpsc;
+        use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex};
+        let nombre = format!(r"Local\WinGestor.Prueba.{}", util::aleatorio());
+        assert!(!mutex_tomado(&nombre));
+
+        let (tomado, espera_tomado) = mpsc::channel();
+        let (soltar, espera_soltar) = mpsc::channel::<()>();
+        let (suelto, espera_suelto) = mpsc::channel();
+        let (acabar, espera_acabar) = mpsc::channel::<()>();
+        let ancho_nombre = ancho(&nombre);
+        // El mutex es del hilo que lo toma: hace falta otro para verlo ocupado.
+        let hilo = std::thread::spawn(move || {
+            // SAFETY: nombre terminado en cero; el mutex se suelta en el mismo hilo y se cierra al acabar el proceso.
+            unsafe {
+                let mutex = CreateMutexW(std::ptr::null(), 1, ancho_nombre.as_ptr());
+                tomado.send(()).unwrap();
+                espera_soltar.recv().unwrap();
+                ReleaseMutex(mutex);
+            }
+            suelto.send(()).unwrap();
+            espera_acabar.recv().unwrap();
+        });
+        espera_tomado.recv().unwrap();
+        assert!(mutex_tomado(&nombre));
+        soltar.send(()).unwrap();
+        espera_suelto.recv().unwrap();
+        // Existe pero nadie lo tiene; mirarlo no lo deja tomado.
+        assert!(!mutex_tomado(&nombre));
+        assert!(!mutex_tomado(&nombre));
+        acabar.send(()).unwrap();
+        hilo.join().unwrap();
+    }
+
+    #[test]
+    fn espera_su_turno_y_se_cansa() {
+        let veces = std::cell::Cell::new(0);
+        let ocupado = || {
+            veces.set(veces.get() + 1);
+            veces.get() < 4
+        };
+        let cada = Duration::from_millis(1);
+        assert!(esperar_turno(ocupado, Duration::from_secs(60), cada));
+        assert_eq!(veces.get(), 4);
+        assert!(!esperar_turno(|| true, Duration::from_millis(5), cada));
     }
 
     #[test]

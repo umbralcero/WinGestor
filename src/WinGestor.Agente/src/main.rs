@@ -6,7 +6,7 @@
 //!   en pausa ni mientras juegas, presentas o tienes algo a pantalla completa.
 //! - El menú cambia `settings.json` (la misma configuración que lee WinGestor.exe) y lanza WinGestor.exe para lo
 //!   que necesita ventanas: la principal, el historial, los ajustes de la IA, instalar el servicio.
-//! - Se cierra con la señal `Local\WinGestor.Agente.Salir` (la usan el instalador y la autoactualización), sin que
+//! - Se cierra con la señal `Local\WinGestor.Agente.Salir` (la usa `compilar.ps1`), sin que
 //!   nadie tenga que terminar el proceso, o cuando se lo pide Windows Installer (WM_CLOSE); la comprobación en
 //!   marcha se cierra con él.
 //! - Una sola instancia por sesión (mutex `Local\WinGestor.Agente`, que también consulta la ventana).
@@ -171,8 +171,8 @@ fn main() {
     }
 }
 
-/// Señal con nombre para pedir al agente que se cierre (la usan el instalador y la autoactualización). Cerrarlo
-/// así, en vez de terminar el proceso, evita que el instalador "mate procesos", un comportamiento que los
+/// Señal con nombre para pedir al agente que se cierre (la usa `compilar.ps1`). Cerrarlo
+/// así, en vez de terminar el proceso, evita que haya que "matar procesos", un comportamiento que los
 /// antivirus asocian al malware.
 fn escuchar_salida(ventana: HWND) {
     let nombre = ancho(r"Local\WinGestor.Agente.Salir");

@@ -38,6 +38,7 @@ comprimir ni ofuscar. Los instaladores publicados no están firmados.
   (winget y pwsh de la Store).
 - Autoactualización (`app.rs` del motor): última Release de GitHub (`WINGESTOR_GITHUB_REPOSITORY` al
   compilar; vacía = desactivado), descarga `WinGestor-x.y.z.msi`, comprueba el SHA-256 (`digest` de GitHub) y lo instala con msiexec.
+  Si hay otra instalación en marcha (mutex `Global\_MSIExecute`), espera su turno. El icono no se cierra antes: lo cierra (WM_CLOSE) y lo relanza el MSI.
 
 ## Modos del ejecutable
 
@@ -92,7 +93,7 @@ comprimir ni ofuscar. Los instaladores publicados no están firmados.
   **Programas vinculados**: si una actualización falla, `abiertos.rs` busca también otros programas con DLL del
   paquete cargadas (de su carpeta o de compañeras en ProgramData/Archivos comunes, p. ej. la cámara virtual de OBS) y se pregunta si cerrarlos, reintentar y reabrirlos. Solo tras un fallo:
   los antivirus y las extensiones del Explorador (7-Zip) se cargan en casi todos los programas.
-  El icono se cierra con la señal `Local\WinGestor.Agente.Salir` (el instalador no mata procesos).
+  El icono se cierra con WM_CLOSE (así lo pide el instalador, que no mata procesos) o con la señal `Local\WinGestor.Agente.Salir` (`compilar.ps1`).
 - `WinGestor.Motor.exe --ayudante <pid> <tubería> <sid>` (`ayudante.rs`): el motor de la ventana lo lanza al cargar la lista
   **solo si no responde el servicio** (**único aviso de UAC**); actualiza por tubería con nombre los winget de todo el equipo; solo acepta Ids de paquetes ya
   instalados; se cierra con la ventana. Usa el módulo de winget de `Program Files` (AllUsers), que instala si falta.

@@ -707,8 +707,32 @@ impl Comprobacion {
     }
 
     fn instalar_app(&mut self, v: &app::Version) {
+        // Si hay otra instalación en marcha (p. ej. la del servicio), se deja para dentro de un rato.
+        if app::instalador_ocupado() {
+            self.siguiente_app = ahora() + 15 * 60;
+            registro::escribir(&tf!(
+                "WinGestor {} se instalará cuando termine otra instalación que está en marcha",
+                "WinGestor {} will be installed when another installation in progress finishes",
+                v.version
+            ));
+            if self.estado.anotar_aviso(&format!("app-espera|{}", v.version)) {
+                canal::avisar(
+                    &tf!(
+                        "WinGestor {} disponible",
+                        "WinGestor {} available",
+                        v.version
+                    ),
+                    t!(
+                        "Se instalará en unos minutos, cuando termine otra instalación.",
+                        "It will be installed in a few minutes, when another installation finishes."
+                    ),
+                    false,
+                );
+            }
+            return;
+        }
         // Con el bloqueo tomado, la ventana no puede empezar a actualizar mientras se reinstala WinGestor. Se suelta al
-        // salir del proceso (el icono le pide que se cierre).
+        // salir del proceso.
         let Some(bloqueo) = Bloqueo::intentar() else {
             self.siguiente_app = ahora() + 15 * 60;
             return;
@@ -729,6 +753,9 @@ impl Comprobacion {
             Ok(()) => {
                 self.estado.app_nueva = None;
                 std::mem::forget(bloqueo);
+                // msiexec tiene que sustituir este .exe: se sale ya, y el icono no lanza otra comprobación entretanto.
+                self.siguiente_completa = self.siguiente_completa.max(ahora() + 15 * 60);
+                SALIR.store(true, Ordering::SeqCst);
             }
             Err(e) => {
                 registro::escribir(&tf!(
